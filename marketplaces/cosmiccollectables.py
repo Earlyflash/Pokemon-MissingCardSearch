@@ -2,10 +2,12 @@
 Cosmic Collectables (cosmiccollectables.co.uk), a UK Shopify shop with prices
 in GBP. This plugin reads its Japanese singles collection.
 
-The shop's agents.md and robots.txt allow its public storefront, and the
-collection is under a thousand products, so the plugin reads the whole
-collection JSON once per run (250 products a page, about 3 requests) and
-matches missing cards locally. The site's Cloudflare front answers quick
+Each set is two searches of the shop's in-stock listings, for its code and
+its name, through Shopify's catalog search (see shopify_ucp.py), rather than
+reading the Japanese singles collection's products.json, which Shopify's
+429s held up for 15-20 minutes a night. The search covers the whole shop,
+English cards and other games included, but those titles carry no Japanese
+set code, so they never match. The site's Cloudflare front answers quick
 repeat requests with a 429 challenge, so requests are spaced out.
 
 Most titles carry the series, set name, set code and number:
@@ -34,15 +36,13 @@ description gives the condition ("Card is in NM-M+ condition.").
 import re
 from decimal import Decimal
 
+from marketplaces import shopify_ucp
 from marketplaces.base import MATCH_EXACT, Marketplace, Offer
 from marketplaces.cardcargo import normalize_code
 from marketplaces.deckdhq import normalize_number, normalize_text
 
 SHOP = "https://cosmiccollectables.co.uk"
-COLLECTION_URL = SHOP + "/collections/single-cards-japanese/products.json?limit={limit}&page={page}"
 PRODUCT_PAGE = SHOP + "/products/{handle}?variant={variant}"
-PAGE_SIZE = 250  # Shopify's maximum
-MAX_PAGES = 100  # safety stop
 
 CODE = r"[A-Za-z]{1,3}\d+[A-Za-z]?"
 # "..., Shiny Star V (s4a) - 216/190 :", "Heat Wave Arena sv9a - 003/063 :", "Mega Brave m1L- 003/063 :"
@@ -125,35 +125,27 @@ def grade(product):
 class CosmicCollectables(Marketplace):
     id = "cosmiccollectables"
     name = "Cosmic Collectables"
-    languages = {"ja"}     # this collection is Japanese singles (Korean copies are skipped)
+    languages = {"ja"}     # only Japanese set codes match (Korean copies are skipped)
     min_interval = 5.0     # Cloudflare challenges quicker repeat requests
     rate_group = "shopify"  # Shopify throttles one connection across all its shops
 
-    def catalogue(self, ctx):
-        """(product, parsed title) for every product in the Japanese singles
-        collection, fetched once per run. Korean copies parse to None."""
-        if "products" not in ctx.state:
-            products, seen = [], set()
-            for page in range(1, MAX_PAGES + 1):
-                rows = ctx.fetch(COLLECTION_URL.format(limit=PAGE_SIZE, page=page), as_json=True).get("products", [])
-                for row in rows:
-                    if row.get("id") not in seen:
-                        seen.add(row.get("id"))
-                        products.append(row)
-                if len(rows) < PAGE_SIZE:
-                    break
-            parsed = [None if is_korean(p) else parse_title(p.get("title")) for p in products]
-            codes = learn_codes(parsed)
-            for p in parsed:
-                if p and not p["set_id"] and p["set_name"]:
-                    p["set_id"] = codes.get(p["set_name"])
-            ctx.debug(f"{len(products)} products in the Japanese singles collection")
-            ctx.state["products"] = list(zip(products, parsed))
-        return ctx.state["products"]
+    def catalogue(self, ctx, cards):
+        """(product, parsed title) for every in-stock product the shop's
+        catalog search finds for this set's code and name. Korean copies
+        parse to None, and titles without a code take the one other titles
+        give the same set name."""
+        products = shopify_ucp.search_products(ctx, SHOP, shopify_ucp.set_queries(cards))
+        parsed = [None if is_korean(p) else parse_title(p.get("title")) for p in products]
+        codes = learn_codes(parsed)
+        for p in parsed:
+            if p and not p["set_id"] and p["set_name"]:
+                p["set_id"] = codes.get(p["set_name"])
+        ctx.debug(f"{len(products)} in-stock product(s) found for {cards[0].set_id}")
+        return list(zip(products, parsed))
 
     def search_set(self, cards, ctx):
         offers = []
-        for product, parsed in self.catalogue(ctx):
+        for product, parsed in self.catalogue(ctx, cards):
             hits = [c for c in cards if matches(parsed, c)]
             if not hits:
                 continue

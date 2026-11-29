@@ -2,10 +2,12 @@
 Tyneside TCG (tynesidetcg.co.uk), a UK Shopify shop with prices in GBP.
 This plugin reads its Japanese singles collection.
 
-The shop's agents.md lists the public Shopify collection JSON as its
-read-only route for agents. The collection is a couple of hundred cards
-(one request at 250 a page), so the plugin reads it once per run and
-matches missing cards locally rather than searching card by card.
+Each set is two searches of the shop's in-stock listings, for its code and
+its name, through Shopify's catalog search (see shopify_ucp.py), which
+matches the set-code tag, rather than reading the Japanese singles
+collection's products.json, which Shopify's 429s held up for 5-10 minutes a
+night. The search covers the whole shop, English singles included, so only
+titles that say "Japanese" (as every Japanese single's does) match.
 
 Titles carry the card number over the set total, and the set code is one of
 the product's tags (the title's "(SV4A)" is there only sometimes):
@@ -27,16 +29,13 @@ so ("(LP Condition)").
 import re
 from decimal import Decimal
 
+from marketplaces import shopify_ucp
 from marketplaces.base import MATCH_EXACT, Marketplace, Offer
 from marketplaces.cardcargo import normalize_code
 from marketplaces.deckdhq import normalize_number
 
 SHOP = "https://www.tynesidetcg.co.uk"
-COLLECTION = "japanese-singles"
-COLLECTION_URL = SHOP + "/collections/{collection}/products.json?limit={limit}&page={page}"
 PRODUCT_PAGE = SHOP + "/products/{handle}?variant={variant}"
-PAGE_SIZE = 250  # Shopify's maximum
-MAX_PAGES = 100  # safety stop
 
 NUMBER = re.compile(r"(?<![\w/])(?P<number>[A-Za-z]{0,3}\d+)/(?P<total>[A-Za-z0-9-]+)")
 # Set-code tags: "M2A", "SV11W", "S12A", "SV2P". Rarity and type tags ("AR",
@@ -49,7 +48,12 @@ def parse_product(product):
     """{number, set_ids} for a product, or None if its title has no card
     number over a total. `set_ids` are normalised (see normalize_code): the
     promo number's code ("M-P" in "018/M-P"), else every set-code tag."""
-    m = NUMBER.search(product.get("title") or "")
+    title = product.get("title") or ""
+    # The search finds the shop's English singles too ("(English Single)");
+    # every Japanese one says so in its title.
+    if "japanese" not in title.lower():
+        return None
+    m = NUMBER.search(title)
     if not m:
         return None
     total = m.group("total")
@@ -75,31 +79,20 @@ def condition(product):
 class TynesideTCG(Marketplace):
     id = "tynesidetcg"
     name = "Tyneside TCG"
-    languages = {"ja"}     # this collection is Japanese singles only
+    languages = {"ja"}     # only titles marked Japanese match
     min_interval = 1.0
     rate_group = "shopify"  # Shopify throttles one connection across all its shops
 
-    def catalogue(self, ctx):
-        """Every product in the Japanese singles collection, fetched once
-        per run."""
-        if "products" not in ctx.state:
-            products, seen = [], set()
-            for page in range(1, MAX_PAGES + 1):
-                rows = ctx.fetch(COLLECTION_URL.format(collection=COLLECTION, limit=PAGE_SIZE, page=page),
-                                 as_json=True).get("products", [])
-                for row in rows:
-                    if row.get("id") not in seen:
-                        seen.add(row.get("id"))
-                        products.append(row)
-                if len(rows) < PAGE_SIZE:
-                    break
-            ctx.debug(f"{len(products)} products in the Japanese singles collection")
-            ctx.state["products"] = [(p, parse_product(p)) for p in products]
-        return ctx.state["products"]
+    def catalogue(self, ctx, cards):
+        """(product, parsed) for every in-stock product the shop's catalog
+        search finds for this set's code and name."""
+        products = shopify_ucp.search_products(ctx, SHOP, shopify_ucp.set_queries(cards))
+        ctx.debug(f"{len(products)} in-stock product(s) found for {cards[0].set_id}")
+        return [(p, parse_product(p)) for p in products]
 
     def search_set(self, cards, ctx):
         offers = []
-        for product, parsed in self.catalogue(ctx):
+        for product, parsed in self.catalogue(ctx, cards):
             hits = [c for c in cards if matches(parsed, c)]
             if not hits:
                 continue

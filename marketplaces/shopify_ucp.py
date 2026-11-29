@@ -19,15 +19,37 @@ A product comes back as
                    "options": [{"name": "Condition", "label": "Mint"}]}]}
 """
 import os
+import urllib.error
 from decimal import Decimal
 
 AGENT_PROFILE = "https://pokepaul.pages.dev/ucp-agent.json"
 PAGE_SIZE = 250   # the most search_catalog returns in one request
 MAX_PAGES = 20    # safety stop for one query
+UNPROCESSABLE_RETRIES = 2
+UNPROCESSABLE_WAIT = 5  # seconds
 
 
 class UCPError(Exception):
     """search_catalog answered with an error instead of results."""
+
+
+def _call(ctx, shop, payload):
+    """POST one search, retrying a 422: Shopify sometimes answers a good
+    search with "422 Unprocessable Entity" and the same search a few seconds
+    later works (one set in four shops on 2026-11-29)."""
+    for attempt in range(UNPROCESSABLE_RETRIES + 1):
+        try:
+            return ctx.post_json(shop + "/api/ucp/mcp", payload)
+        except urllib.error.HTTPError as e:
+            if e.code != 422 or attempt == UNPROCESSABLE_RETRIES:
+                detail = ""
+                try:
+                    detail = e.read(300).decode("utf-8", "replace")
+                except Exception:  # noqa: BLE001 -- the status is enough
+                    pass
+                raise UCPError(f"search_catalog: HTTP {e.code}" + (f" ({detail})" if detail else "")) from e
+            ctx.debug(f"search_catalog: 422, trying again in {UNPROCESSABLE_WAIT}s")
+            ctx._sleep(UNPROCESSABLE_WAIT)
 
 
 def search_catalog(ctx, shop, query, keep_going=None, available=True, country="GB", currency="GBP"):
@@ -44,7 +66,7 @@ def search_catalog(ctx, shop, query, keep_going=None, available=True, country="G
                    "context": {"address_country": country, "currency": currency}}
         if cursor:
             catalog["pagination"]["cursor"] = cursor
-        reply = ctx.post_json(shop + "/api/ucp/mcp", {
+        reply = _call(ctx, shop, {
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "search_catalog",
                        "arguments": {"meta": {"ucp-agent": {"profile": profile}}, "catalog": catalog}}})
@@ -89,3 +111,64 @@ def option(variant, name):
 def numeric_id(gid):
     """'gid://shopify/ProductVariant/63875489137017' -> '63875489137017'."""
     return str(gid or "").rsplit("/", 1)[-1]
+
+
+def set_queries(cards):
+    """What to search a shop for to find one set's cards: its TCGdex set id
+    ("M2a", which most titles or tags carry as a code) and its name ("MEGA
+    Dream ex"), since shops label sets one way or the other."""
+    queries = []
+    for q in (cards[0].set_id, cards[0].set_name):
+        if q and q.lower() not in (x.lower() for x in queries):
+            queries.append(q)
+    return queries
+
+
+def mentions(query):
+    """keep_going for search_catalog: carry on paging while a page has a
+    product whose title, tags or description contains `query`, as results
+    drift to other sets once the ones that do run out."""
+    q = query.lower()
+
+    def keep_going(page):
+        return any(q in " ".join([p.get("title") or "", " ".join(p.get("tags") or []),
+                                  (p.get("description") or {}).get("html") or ""]).lower()
+                   for p in page)
+    return keep_going
+
+
+def _int_id(gid):
+    n = numeric_id(gid)
+    return int(n) if n.isdigit() else n
+
+
+def as_storefront(product):
+    """A search_catalog product in the shape of the storefront's
+    products.json, which the plugins were written against: numeric ids,
+    tags, body_html, options by name, and per variant its price as a string
+    in pounds, its stock flag and option1..option3."""
+    names = [o.get("name") for o in product.get("options") or []]
+    variants = []
+    for v in product.get("variants") or []:
+        p = price(v)
+        row = {"id": _int_id(v.get("id")), "title": v.get("title"),
+               "price": None if p is None else str(p), "available": in_stock(v)}
+        for i, name in enumerate(names[:3], 1):
+            row[f"option{i}"] = option(v, name) if name else None
+        variants.append(row)
+    return {"id": _int_id(product.get("id")), "title": product.get("title") or "",
+            "handle": product.get("handle") or "", "tags": list(product.get("tags") or []),
+            "body_html": (product.get("description") or {}).get("html") or "",
+            "options": [{"name": n} for n in names], "variants": variants}
+
+
+def search_products(ctx, shop, queries):
+    """Every in-stock product `shop` finds for any of `queries`, once each,
+    as as_storefront() records."""
+    out, seen = [], set()
+    for query in queries:
+        for product in search_catalog(ctx, shop, query, keep_going=mentions(query)):
+            if product.get("id") not in seen:
+                seen.add(product.get("id"))
+                out.append(as_storefront(product))
+    return out

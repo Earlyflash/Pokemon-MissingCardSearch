@@ -12,6 +12,8 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from marketplaces import cosmiccollectables  # noqa: E402
+sys.path.insert(0, HERE)
+from shopify_fake import FakeCatalogSearch  # noqa: E402
 from marketplaces.base import MATCH_EXACT, MissingCard, SearchContext  # noqa: E402
 
 
@@ -34,19 +36,13 @@ def card(set_id, local_id):
     return MissingCard(f"{set_id}-{local_id}", set_id, "", local_id, "", "Japanese", "ja")
 
 
-class FakeContext(SearchContext):
-    """Serves the products a `limit` at a time, like Shopify's page= paging."""
+class FakeContext(FakeCatalogSearch, SearchContext):
+    """Answers the shop's catalog search with the fixture's in-stock products."""
 
     def __init__(self, products=None):
         super().__init__(cosmiccollectables.PLUGIN)
         self.products = load_products() if products is None else products
-        self.urls = []
-
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
-        self.urls.append(url)
-        query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
-        limit, page = int(query["limit"]), int(query["page"])
-        return {"products": self.products[(page - 1) * limit:page * limit]}
+        self.searches = []
 
 
 def search(*cards, ctx=None):
@@ -89,17 +85,18 @@ class ParseTests(unittest.TestCase):
 
 
 class CatalogueTests(unittest.TestCase):
-    def test_reads_every_page_once_per_run(self):
+    def test_searches_the_set_code_and_name(self):
         ctx = FakeContext()
-        with mock.patch.object(cosmiccollectables, "PAGE_SIZE", 5):
-            search(card("S4a", "216"), ctx=ctx)
-            search(card("SV9a", "003"), ctx=ctx)
-        # 12 products at 5 a page = 3 pages, the last one short.
-        self.assertEqual([u.rsplit("page=", 1)[1] for u in ctx.urls], ["1", "2", "3"])
-        self.assertEqual(len(ctx.state["products"]), 12)
+        search(card("S4a", "216"), ctx=ctx)
+        self.assertEqual([q for _, q in ctx.searches], ["S4a"])  # the test cards have no set name
+        self.assertEqual(ctx.searches[0][0], cosmiccollectables.SHOP + "/api/ucp/mcp")
 
     def test_set_name_borrows_the_code_other_titles_give_it(self):
-        products = dict((p["title"], parsed) for p, parsed in cosmiccollectables.PLUGIN.catalogue(FakeContext()))
+        rows = copy.deepcopy(load_products())
+        for row in rows:  # the graded Sylveon is sold out; the search only finds what's in stock
+            row["variants"][0]["available"] = True
+        products = dict((p["title"], parsed)
+                        for p, parsed in cosmiccollectables.PLUGIN.catalogue(FakeContext(rows), [card("S8b", "232")]))
         sylveon = next(v for k, v in products.items() if "Sylveon" in k)
         self.assertEqual(sylveon["set_id"], "s8b")
 

@@ -12,6 +12,8 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from marketplaces import tynesidetcg  # noqa: E402
+sys.path.insert(0, HERE)
+from shopify_fake import FakeCatalogSearch  # noqa: E402
 from marketplaces.base import MATCH_EXACT, MissingCard, SearchContext  # noqa: E402
 
 
@@ -24,19 +26,13 @@ def card(set_id, set_name, local_id):
     return MissingCard(f"{set_id}-{local_id}", set_id, set_name, local_id, "", "Japanese", "ja")
 
 
-class FakeContext(SearchContext):
-    """Serves the fixture a `limit` at a time, like Shopify's page= paging."""
+class FakeContext(FakeCatalogSearch, SearchContext):
+    """Answers the shop's catalog search with the fixture's in-stock products."""
 
     def __init__(self, products=None):
         super().__init__(tynesidetcg.PLUGIN)
         self.products = load_fixture() if products is None else products
-        self.urls = []
-
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
-        self.urls.append(url)
-        query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
-        limit, page = int(query["limit"]), int(query["page"])
-        return {"products": self.products[(page - 1) * limit:page * limit]}
+        self.searches = []
 
 
 def search(*cards, ctx=None):
@@ -74,17 +70,19 @@ class ParseTests(unittest.TestCase):
 
 
 class CatalogueTests(unittest.TestCase):
-    def test_reads_every_page_once_per_run(self):
+    def test_searches_the_set_code_and_name(self):
         ctx = FakeContext()
-        with mock.patch.object(tynesidetcg, "PAGE_SIZE", 3):
-            search(card("M2a", "MEGAドリームex", "200"), ctx=ctx)
-            search(card("SV5a", "クリムゾンヘイズ", "067"), ctx=ctx)
-        # 7 products at 3 a page: stops on the short third page.
-        self.assertEqual([u.rsplit("page=", 1)[1] for u in ctx.urls], ["1", "2", "3"])
-        self.assertEqual(len(ctx.state["products"]), 7)
+        search(card("M2a", "MEGAドリームex", "200"), ctx=ctx)
+        self.assertEqual([q for _, q in ctx.searches], ['M2a', 'MEGAドリームex'])
+        self.assertEqual(ctx.searches[0][0], tynesidetcg.SHOP + "/api/ucp/mcp")
 
 
 class MatchingTests(unittest.TestCase):
+    def test_english_single_never_matches(self):
+        # The search finds the shop's English singles too.
+        self.assertIsNone(tynesidetcg.parse_product(product("Gengar ex 090/128 - 30th Celebration (English Single)",
+                                                            ["M6A"])))
+
     def test_tag_code_and_number(self):
         [offer] = search(card("M2a", "MEGAドリームex", "200"))
         self.assertEqual(offer.match, MATCH_EXACT)

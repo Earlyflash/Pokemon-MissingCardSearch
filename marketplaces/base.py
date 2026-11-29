@@ -297,23 +297,23 @@ class SearchContext:
         key = hashlib.sha256(json.dumps([url, sorted((headers or {}).items())]).encode()).hexdigest()
         return os.path.join(self.cache_dir, self.plugin_id, key[:32])
 
-    def _pace(self):
+    def _pace(self, group=True):
         with self._lock:
             if self._last_request is not None:
                 wait = self._min_interval - (self._clock() - self._last_request)
                 if wait > 0:
                     self._sleep(wait)
-            if self._group:
+            if self._group and group:
                 self._group.wait_turn()
             self._last_request = self._clock()
 
-    def _get(self, url, headers, timeout, data=None):
+    def _get(self, url, headers, timeout, data=None, group=True):
         """(status, body text or None, response headers) for one paced GET
         (or a POST of `data`). 304 Not Modified comes back as a status rather
         than an error, and a 429 is waited out and retried (unless the plugin
         handles its own)."""
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
-            self._pace()
+            self._pace(group)
             self.debug(f"{'POST' if data is not None else 'GET'} {url}")
             req = urllib.request.Request(url, data=data, headers={"User-Agent": "Pokemon-MissingCardSearch",
                                                        "Accept-Encoding": "gzip", **headers})
@@ -334,7 +334,7 @@ class SearchContext:
                 with self._lock:
                     self._min_interval = min(max(self._min_interval * 2, 1.0), MAX_MIN_INTERVAL)
                 spacing = f"{self._min_interval:g}s apart"
-                if self._group:
+                if self._group and group:
                     spacing += (f", and all {self._group.name} shops' requests "
                                 f"{self._group.rate_limited(wait):g}s apart")
                 self.progress(f"rate limited (429); waiting {wait:.0f}s, then spacing requests "
@@ -397,9 +397,11 @@ class SearchContext:
     def post_json(self, url, payload, timeout=30):
         """POST `payload` as JSON and return the parsed JSON reply. Paced and
         429-retried like fetch(), but never cached: it's for searches and
-        API calls whose answers should be live."""
+        API calls whose answers should be live. The plugin's rate group is
+        left out: it shares a site's page limit (Shopify's storefront), and
+        an API such as Shopify's catalog search has its own."""
         _, body, _ = self._get(url, {"Content-Type": "application/json", "Accept": "application/json"},
-                               timeout, data=json.dumps(payload).encode())
+                               timeout, data=json.dumps(payload).encode(), group=False)
         self._counted("fetched")
         return json.loads(body)
 

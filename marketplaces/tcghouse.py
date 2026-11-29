@@ -3,10 +3,11 @@ TCG House (tcg-house.co.uk), a UK Shopify shop with prices in GBP. This
 plugin reads its singles collection, which holds English and Japanese
 Pokémon cards side by side.
 
-The shop's robots.txt allows collection pages and its agents.md points
-agents at the storefront's public data. The collection serves 250 products a
-page and is about 900 products (4 requests), so the plugin reads it once per
-run and matches missing cards locally rather than searching card by card.
+Each set is two searches of the shop's in-stock listings, for its code and
+its name, through Shopify's catalog search (see shopify_ucp.py), rather than
+reading the whole singles collection's products.json, which Shopify's 429s
+held up for 15-20 minutes a night. The search covers the whole shop, but
+the set label below already tells English and Japanese cards apart.
 
 Titles come in two shapes, both naming the set with the shop's own label:
 
@@ -32,15 +33,13 @@ Each product is one copy with a Condition option, always Near Mint so far
 import re
 from decimal import Decimal
 
+from marketplaces import shopify_ucp
 from marketplaces.base import MATCH_EXACT, Marketplace, Offer
 from marketplaces.cardcargo import normalize_code
 from marketplaces.deckdhq import has_phrase, normalize_number, normalize_text
 
 SHOP = "https://tcg-house.co.uk"
-COLLECTION_URL = SHOP + "/collections/singles/products.json?limit={limit}&page={page}"
 PRODUCT_PAGE = SHOP + "/products/{handle}?variant={variant}"
-PAGE_SIZE = 250  # Shopify's maximum
-MAX_PAGES = 100  # safety stop
 
 # The shop's set label -> (TCGdex language, TCGdex set id).
 SET_IDS = {normalize_text(label): ids for label, ids in {
@@ -144,29 +143,19 @@ class TCGHouse(Marketplace):
     min_interval = 1.0
     rate_group = "shopify"  # Shopify throttles one connection across all its shops
 
-    def catalogue(self, ctx):
-        """Every product in the singles collection, fetched once per run."""
-        if "products" not in ctx.state:
-            products, seen = [], set()
-            for page in range(1, MAX_PAGES + 1):
-                rows = ctx.fetch(COLLECTION_URL.format(limit=PAGE_SIZE, page=page),
-                                 as_json=True).get("products", [])
-                for row in rows:
-                    if row.get("id") not in seen:
-                        seen.add(row.get("id"))
-                        products.append(row)
-                if len(rows) < PAGE_SIZE:
-                    break
-            ctx.debug(f"{len(products)} products in the singles collection")
-            ctx.state["products"] = [(p, parse_title(p.get("title"))) for p in products]
-        return ctx.state["products"]
+    def catalogue(self, ctx, cards):
+        """(product, parsed) for every in-stock product the shop's catalog
+        search finds for this set's code and name."""
+        products = shopify_ucp.search_products(ctx, SHOP, shopify_ucp.set_queries(cards))
+        ctx.debug(f"{len(products)} in-stock product(s) found for {cards[0].set_id}")
+        return [(p, parse_title(p.get("title"))) for p in products]
 
     def search_set(self, cards, ctx):
         by_number = {}
         for card in cards:
             by_number.setdefault(normalize_number(card.local_id), []).append(card)
         offers = []
-        for product, parsed in self.catalogue(ctx):
+        for product, parsed in self.catalogue(ctx, cards):
             candidates = by_number.get(parsed["number"], []) if parsed else []
             hits = [c for c in candidates if matches(parsed, c)]
             if not hits:

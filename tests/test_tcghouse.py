@@ -11,6 +11,8 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from marketplaces import tcghouse  # noqa: E402
+sys.path.insert(0, HERE)
+from shopify_fake import FakeCatalogSearch  # noqa: E402
 from marketplaces.base import MATCH_EXACT, MissingCard, SearchContext  # noqa: E402
 
 
@@ -24,19 +26,13 @@ def card(set_id, set_name, local_id, lang):
     return MissingCard(f"{set_id}-{local_id}", set_id, set_name, local_id, "", language, lang)
 
 
-class FakeContext(SearchContext):
-    """Serves the fixture a `limit` at a time, like Shopify's page= paging."""
+class FakeContext(FakeCatalogSearch, SearchContext):
+    """Answers the shop's catalog search with the fixture's in-stock products."""
 
     def __init__(self, products=None):
         super().__init__(tcghouse.PLUGIN)
         self.products = load_fixture() if products is None else products
-        self.urls = []
-
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
-        self.urls.append(url)
-        query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
-        limit, page = int(query["limit"]), int(query["page"])
-        return {"products": self.products[(page - 1) * limit:page * limit]}
+        self.searches = []
 
 
 def search(*cards, ctx=None):
@@ -75,14 +71,11 @@ class ParseTests(unittest.TestCase):
 
 
 class CatalogueTests(unittest.TestCase):
-    def test_reads_every_page_once_per_run(self):
+    def test_searches_the_set_code_and_name(self):
         ctx = FakeContext()
-        with mock.patch.object(tcghouse, "PAGE_SIZE", 4):
-            search(card("me03", "Perfect Order", "044", "en"), ctx=ctx)
-            search(card("SV10", "Glory of Team Rocket", "107", "ja"), ctx=ctx)
-        # 9 products at 4 a page: stops on the short third page.
-        self.assertEqual([u.rsplit("page=", 1)[1] for u in ctx.urls], ["1", "2", "3"])
-        self.assertEqual(len(ctx.state["products"]), 9)
+        search(card("me03", "Perfect Order", "044", "en"), ctx=ctx)
+        self.assertEqual([q for _, q in ctx.searches], ['me03', 'Perfect Order'])
+        self.assertEqual(ctx.searches[0][0], tcghouse.SHOP + "/api/ucp/mcp")
 
 
 class MatchingTests(unittest.TestCase):
