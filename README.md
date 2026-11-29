@@ -145,7 +145,7 @@ Missing cards listed in `ordered.txt` (any print of them; see
 which names the shop each was ordered from when you hover over it, and each
 tile says how many of its missing cards are on order.
 
-With card pictures on, each card's picture, missing or spare, has a small
+With card pictures on, each missing card's picture has a small
 rarity badge in its bottom-left corner. English cards show the symbol
 printed on them where there's a well-known one (● common, ◆ uncommon,
 ★ rare, ★★ double rare, ...), Japanese cards the letter code they print
@@ -154,7 +154,7 @@ code (ACE, PR, CSR, ...). Each rarity has its own colour, climbing from
 grey through silver and bronze to gold for SAR and a deeper gold for UR and
 MUR, with a rainbow for M6a's RGB rares. Hover over a badge for the
 rarity's full name. The spares page shows the same badge next to each
-card's name, and `spares.csv` has a Rarity column. The colours are in
+card's name and on its picture, and `spares.csv` has a Rarity column. The colours are in
 `rarity.py`.
 
 Rarities come from TCGdex, one request per card, for every set the page
@@ -192,40 +192,41 @@ Cards you own more than one copy of are listed in `spares.csv` next to
 its completion: one row per card with how many copies are spare, the
 purchase price the export gives (the export doesn't say which currency
 that's in) and whether the card is in the set's base, i.e. numbered within
-its printed count (001-081 of Abyss Eye's 081) rather than a secret rare. A graded copy can be the one you keep but is never counted as a
+its printed count (001-081 of Abyss Eye's 081) rather than numbered past it,
+like its ARs and SARs. A graded copy can be the one you keep but is never counted as a
 spare, and where the export says which finish each copy is (MEGA Dream ex,
 see above), each finish is a card of its own, so a normal print and its
 reverse holo aren't spares of each other.
 
-The overview ends with a **Spares** section, linked from a tile at the top:
-a tile per set, most spares first, each opening that set's spare cards
-with a ×N badge for the copies spare (hover it for the purchase price).
 price_search.py prices them with PulseAPI after each search, into
 `spare_prices.csv`, reusing the sets it has just read for the missing cards,
-so it costs no extra requests for sets that are missing a card. Spare base
-cards are only counted when they're worth more than £1 each
-(`--spares-min-price`) at Pulse prices: hundreds of bulk commons at a few
-pence each would inflate the total but can't be sold for anything. Secret
-rares always count. Each spare that's left shows its Pulse price and that
-times its copies, the tiles and the section say how many spares each set
-has and what they're worth, and the sets and cards are sorted most valuable
-first. Only plain prints are priced, since PulseAPI's price is the standard
-print's, and a base card with no Pulse price (PulseAPI sends none for some
-commons) isn't counted.
+so it costs no extra requests for sets that are missing a card. Only plain
+prints are priced, since PulseAPI's price is the standard print's. The
+spares have a page of their own, below; the overview's **spares** tile links
+to it.
 
 #### The spares page (spares.html)
 
-For trading, `spares.html` (next to `spares.csv`, linked from the Spares
-section) lists every spare, bulk included, as one table: the card (with its
+For trading, `spares.html` (next to `spares.csv`, linked from the overview
+and the homepage) lists every spare, bulk included, as one table: the card (with its
 English name), set and number, copies spare, PulseAPI's price for one, that
 times the copies, and what RareCandy says you paid. It's sorted most
-valuable first; search by English or Japanese name, number or set, pick a
+valuable first; search by English or Japanese name, number or set, show
+one language with the **EN**/**JP** buttons (press again for all), pick a
 set, sort by price each, copies, set or name, and **Hide bulk** (base cards
 worth £1 or less, or unpriced) to see just what's worth trading. **Copy
 list** copies the cards shown as plain text, one per line ("Morpeko ex
 (モルペコex) · Abyss Eye M5 #115 · Japanese · ×1 · ~£21.30 each"), to paste
 into a message. The totals at the top are for every spare and for those
 that aren't bulk.
+
+**View** switches between that list (with **Thumbnails** to show or hide
+the small pictures), **Pictures**, the same cards as a grid of large
+pictures that search, the set filter, Sort, Hide bulk and Copy list all
+still work on, and **By set**, a tile per set with spares that aren't bulk,
+most valuable first, each opening that set's pictures with their Pulse
+price each and for every copy. Sort orders the sets and their pictures
+too. The page remembers the view you last used.
 
 missing_cards.py writes it with whatever prices the last search found, and
 price_search.py rewrites it once it has priced the spares, using the
@@ -280,7 +281,7 @@ has none or `--no-rarities` was given. `finish` is always `null` for now.
 | `--html FILE` | Where to write the set overview (default `missing_cards.html` next to `--out`). |
 | `--html-min-complete PERCENT` | Leave sets under this much complete off the set overview (default `10`). |
 | `--spares-out FILE` | Where to write the cards you own more than once (default `spares.csv` next to `--out`); see [Spares](#spares). |
-| `--spares-min-price AMOUNT` | On the set overview, only count spares from a set's base (not its secret rares) whose Pulse price is more than this (default `1`). |
+| `--spares-min-price AMOUNT` | On the spares page, spares in a set's main numbering (not past it) worth this or less each at Pulse prices, or unpriced, count as bulk (default `1`). |
 | `--json FILE` | Also write the missing cards as JSON, grouped by set (see below). |
 | `--no-english-names` | Don't look up English names for non-English cards. |
 | `--no-rarities` | Don't look up missing cards' rarities for the set overview's rarity icons. |
@@ -477,8 +478,10 @@ did goes to `nightly_search.log`.
 ### Reading the pages online
 
 `publish.sh` uploads `missing_cards.html`, `price_table.html` and `spares.html` to
-[Cloudflare Pages](https://pages.cloudflare.com) with an index page linking
-them, so you can read them from anywhere without exposing your own machine.
+[Cloudflare Pages](https://pages.cloudflare.com) with a homepage linking
+them (`homepage.py`: a tile per page with its headline numbers, such as the
+cards missing and what they're worth at Pulse prices, and a fan of its most
+valuable cards' pictures), so you can read them from anywhere without exposing your own machine.
 Cloudflare hosts the copies; nothing connects back to you.
 
 1. In the Cloudflare dashboard, create an API token (My Profile → API Tokens

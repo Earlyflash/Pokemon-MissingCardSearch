@@ -531,7 +531,7 @@ class MainTests(unittest.TestCase):
         # M2a-003's rarity is drawn on its picture, as the code a Japanese
         # card prints, full name on hover; M2a-002 has none on TCGdex
         # ("None"), so no badge.
-        self.assertIn('<span class="rarity r-sar" title="Special illustration rare">SAR</span></a>',
+        self.assertIn('<span class="rarity r-sar" title="Special Art Rare">SAR</span></a>',
                       page)
         self.assertEqual(page.count('<span class="rarity '), 1)
 
@@ -577,30 +577,23 @@ class MainTests(unittest.TestCase):
         self.assertEqual([(r["TCGdex Card ID"], r["English Name"], r["Spares"], r["Purchase Price"])
                           for r in self.spares],
                          [("me01-002", "Ivysaur", "1", "1.00"), ("M2a-001", "", "2", "1.00")])
-        self.assertIn('<a class="stat spares-stat" href="#spares"><b>3</b>', page)
-        self.assertIn('<section class="spares" id="spares" data-min="1"><h2>Spares</h2>'
-                      '<p class="lang-sub">3 spare copies of 2 card(s) in 2 set(s)</p>', page)
-        self.assertIn("only counted when they're worth more than £1 each", page)
-        # Most spares first; each card carries its id and count for the script.
-        self.assertLess(page.index("<b>2</b><small>spare</small></span><span class=\"tname\">MEGA"),
-                        page.index("<b>1</b><small>spare</small></span><span class=\"tname\">Mega Ev"))
-        self.assertIn('<li class="card spare" data-id="M2a-001" data-count="2">', page)
+        # The overview links to the spares page instead of listing them.
+        self.assertIn('<a class="stat" href="spares.html"><b>3</b><span>spares →</span></a>', page)
+        self.assertNotIn('id="spares"', page)
         self.assertEqual([r["Base Set"] for r in self.spares], ["", ""])
-        self.assertIn('title="RareCandy purchase price 1.00">×2</span>', page)
-        self.assertIn('<a href="spares.html">Every spare, with prices, for trading', page)
         # The spares page lists both, linking back to the overview.
         self.assertIn('<a href="missing.html">Missing cards</a>', self.spares_page)
         self.assertEqual(self.spares_page.count("<tr class="), 2)
         self.assertEqual(self.spares[1]["Picture"],
                          "https://images.scrydex.com/pokemon/m2a_ja-1/medium")
-        # No spares, no section.
-        self.assertNotIn('id="spares"', self.html_page())
+        # No spares, no link.
+        self.assertNotIn('href="spares.html"', self.html_page())
         self.assertEqual(self.spares, [])
 
     def test_spares_min_price_flag(self):
         page = self.html_page("--spares-min-price", "2.5",
                               rows=[("Bulbasaur", "MEGA Dream ex", "001", "Japanese", 2)])
-        self.assertIn('data-min="2.5"', page)
+        self.assertIn("worth £2.50 or less", self.spares_page)
 
     def test_card_images(self):
         ja = {"tcgdex_lang": "ja", "set_id": "M2a"}
@@ -807,14 +800,14 @@ class MainTests(unittest.TestCase):
         self.assertIn(">CSR<", badge("Character Super Rare"))
         # Japanese cards: the code printed on them, coloured the same.
         self.assertEqual(badge("Common", "ja"), '<span class="rarity r-c" title="Common">C</span>')
-        self.assertIn('class="rarity r-ar" title="Illustration rare">AR<',
+        self.assertIn('class="rarity r-ar" title="Art Rare">AR<',
                       badge("Illustration rare", "ja", "SV2a"))
         self.assertIn(">SR<", badge("Ultra Rare", "ja", "SV2a"))
         self.assertIn(">UR<", badge("Mega Hyper Rare", "ja", "SV2a"))
         self.assertIn(">MUR<", badge("Mega Hyper Rare", "ja", "M2a"))
         self.assertIn(">BWR<", badge("Black White Rare", "ja", "SV11B"))
         # Japanese "Secret Rare"s print SR, so look like the "Ultra Rare" SRs.
-        self.assertIn('class="rarity r-sr" title="Secret Rare">SR<',
+        self.assertIn('class="rarity r-sr" title="Super Rare">SR<',
                       badge("Secret Rare", "ja", "M1S", "078"))
         self.assertIn('class="rarity r-ur"', badge("Secret Rare"))
         # A rarity with no colour of its own gets the plain badge.

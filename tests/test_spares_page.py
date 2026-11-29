@@ -32,7 +32,7 @@ class SpareRowsTests(unittest.TestCase):
             spare("M5-030", "030", 3), spare("M5-002", "002", 1, finish="Energy Reverse Holofoil"),
         ], PRICES["cards"])}
         self.assertEqual(rows["M5-049"]["value"], Decimal("9.54"))
-        # Base cards at £1 or under, or unpriced, are bulk; secret rares never are.
+        # Base cards at £1 or under, or unpriced, are bulk; cards past the base never are.
         self.assertEqual({k for k, r in rows.items() if r["bulk"]},
                          {"M5-001", "M5-030", "M5-002Energy Reverse Holofoil"})
         self.assertTrue(rows["M5-001"]["old"])
@@ -56,7 +56,8 @@ class PageTests(unittest.TestCase):
         self.assertEqual(n, 3)
         self.assertLess(page.index('data-name="morpeko ex"'), page.index('data-name="inkay"'))
         self.assertLess(page.index('data-name="inkay"'), page.index('data-name="x"'))
-        self.assertIn('<span class="tag secret">Secret rare</span>', page)
+        # The rarity badge says what a card is: no "Secret rare" tag.
+        self.assertNotIn("Secret rare", page)
         self.assertIn('<tr class="bulk"', page)
         self.assertIn('<td class="num value">£9.54</td><td class="num paid">0.40</td>', page)
         self.assertIn('href="https://pulsetcg.io/card/morpeko"', page)
@@ -74,10 +75,29 @@ class PageTests(unittest.TestCase):
         _, page = self.page([{**spare("M5-115", "115", 1, "モルペコex", base=""),
                               "Rarity": "Special illustration rare"},
                              spare("M5-030", "030", 3)])
-        # Japanese, so the code the card prints; no rarity, no badge.
+        # Japanese, so the code the card prints; no rarity, no badge. It's
+        # in the list and on its picture under its set's tile.
         self.assertIn('モルペコex</span><span class="rarity r-sar" '
-                      'title="Special illustration rare">SAR</span>', page)
-        self.assertEqual(page.count('<span class="rarity '), 1)
+                      'title="Special Art Rare">SAR</span>', page)
+        self.assertEqual(page.count('<span class="rarity '), 2)
+
+    def test_language_filter(self):
+        _, page = self.page([{**spare("M5-115", "115", 1), "Language": "Japanese"},
+                             {**spare("M5-049", "049", 3), "Language": "Japanese"},
+                             {**spare("me01-001", "001", 1), "Language": "English",
+                              "Set Name": "Mega Evolution", "TCGdex Set": "me01"}])
+        # EN before JP, and every row and tile says its language.
+        self.assertIn('<div class=langs role=group aria-label=Language>'
+                      '<button type="button" data-lang="English" aria-pressed="false" '
+                      'title="English only">EN</button><button type="button" data-lang="Japanese" '
+                      'aria-pressed="false" title="Japanese only">JP</button></div>', page)
+        # Two Japanese rows, one tile for their set (both are worth over £1)
+        # and the JP button.
+        self.assertEqual(page.count('data-lang="Japanese"'), 4)
+        self.assertIn('data-lang="English"', page)
+        # One language, no buttons.
+        _, page = self.page([spare("M5-115", "115", 1)])
+        self.assertNotIn("class=langs", page)
 
     def test_min_price_sets_what_counts_as_bulk(self):
         _, page = self.page([spare("M5-049", "049", 9)], min_price=2)

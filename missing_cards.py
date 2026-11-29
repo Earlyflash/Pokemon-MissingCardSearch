@@ -689,9 +689,9 @@ def write_spares_csv(results, path):
     are spare, the export's purchase price and whether the card is in the
     set's base (numbered within its printed count) rather than a secret
     rare, its pictures (see card_images) and its rarity (see add_rarities;
-    blank if not known). Every spare is listed: the
-    overview leaves out base cards that aren't worth anything (see
-    write_html). Returns the copies written."""
+    blank if not known). Every spare is listed: spares.html sets aside
+    base cards that aren't worth anything as bulk (see spares_page.py).
+    Returns the copies written."""
     copies = 0
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
@@ -913,23 +913,6 @@ section.has-open .hint { display: none; }
 body.noprices .px, body.noprices #prices-asof { display: none; }
 a.stat { color: inherit; text-decoration: none; transition: box-shadow .15s ease; }
 a.stat:hover { box-shadow: var(--lift); }
-.spare-tile, .panel.spare { --tier: var(--gem); }
-.lang-sub a { color: var(--gem); font-weight: 600; text-decoration: none; }
-.lang-sub a:hover { text-decoration: underline; }
-.count { grid-row: span 3; width: 76px; height: 76px; border-radius: 50%; display: flex;
-         flex-direction: column; align-items: center; justify-content: center;
-         background: color-mix(in srgb, var(--gem) 13%, transparent); }
-.count b { font-size: 22px; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.count small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-.chip:empty { display: none; }
-.qty { flex: none; align-self: center; font-size: 12px; font-weight: 700; padding: 1px 8px;
-       border-radius: 999px; cursor: help; color: var(--gem);
-       background: color-mix(in srgb, var(--gem) 14%, transparent); }
-.pics .card .qty { position: absolute; top: 8px; left: 8px; font-size: 13px; padding: 2px 9px;
-                   color: var(--bg); background: var(--gem);
-                   box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0, 0, 0, .45); }
-.pics .spare .px { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.noprices .worth { display: none; }
 details.unmatched { margin-top: 44px; color: var(--muted); }
 details.unmatched summary { cursor: pointer; font-weight: 600; }
 details.unmatched ul { padding-left: 20px; font-size: 14px; }
@@ -937,7 +920,7 @@ details.unmatched ul { padding-left: 20px; font-size: 14px; }
   h1 { font-size: 26px; }
   .grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .tile { grid-template-columns: 1fr; padding: 12px; }
-  .ring, .count { grid-row: auto; width: 64px; height: 64px; }
+  .ring { grid-row: auto; width: 64px; height: 64px; }
   .legend { margin-left: 0; }
   .pics .cards { grid-template-columns: repeat(2, 1fr); }
 }
@@ -955,12 +938,9 @@ HTML_SCRIPT = """
   document.querySelectorAll('li.card[data-id]').forEach(li => {
     const p = data.cards[li.dataset.id];
     if (!p) return;
-    // Spares only show Pulse's market price, and that times the copies spare.
-    const spare = li.classList.contains('spare');
-    if (spare && !p.pulse) return;
     const row = document.createElement('span');
     row.className = 'px';
-    for (const [key, label, what] of spare ? labels.slice(0, 1) : labels) {
+    for (const [key, label, what] of labels) {
       // Every price gets a slot, so they line up under the pictures.
       const [price, url, hover] = p[key] || [];
       const a = document.createElement(price ? 'a' : 'span');
@@ -976,64 +956,9 @@ HTML_SCRIPT = """
       a.append(i, b);
       row.append(a);
     }
-    if (spare) {
-      const n = +li.dataset.count, value = parseFloat(p.pulse[0]) * n;
-      li.dataset.value = value;
-      const s = document.createElement('span'), i = document.createElement('i'),
-            b = document.createElement('b');
-      s.title = n + ' spare cop' + (n === 1 ? 'y' : 'ies') + ' at the Pulse price';
-      i.textContent = '×' + n; b.textContent = money(value);
-      s.append(i, b);
-      row.append(s);
-    }
     li.append(row);
     any = true;
   });
-  // Spares: a set's base cards (numbered within its printed count) only
-  // count when they're worth more than the page's minimum each, since bulk
-  // commons can't be sold for anything; secret rares always count. What's
-  // left is sorted most valuable first and added up on the tiles.
-  const spares = document.getElementById('spares');
-  if (spares) {
-    const min = parseFloat(spares.dataset.min) || 0;
-    const tiles = spares.querySelector('.grid');
-    const value = li => parseFloat(li.dataset.value);
-    let total = 0, copies = 0, cards = 0, sets = 0;
-    spares.querySelectorAll('.panel.spare').forEach(panel => {
-      const list = panel.querySelector('.cards');
-      const tile = spares.querySelector(`[data-panel="${panel.id}"]`);
-      [...list.children].forEach(li => {
-        if (li.classList.contains('base') && !(value(li) / li.dataset.count > min)) li.remove();
-      });
-      const items = [...list.children];
-      if (!items.length) { tile.remove(); panel.remove(); return; }
-      let worth = 0, priced = 0, n = 0;
-      items.forEach(li => {
-        n += +li.dataset.count;
-        if (!isNaN(value(li))) { worth += value(li); priced++; }
-      });
-      items.sort((a, b) => (isNaN(value(b)) ? -1 : value(b)) - (isNaN(value(a)) ? -1 : value(a)))
-        .forEach(li => list.append(li));
-      total += worth; copies += n; cards += items.length; sets++;
-      tile.dataset.worth = worth;
-      tile.querySelector('.count b').textContent = n;
-      tile.querySelector('.ncards').textContent = items.length + ' card(s)';
-      tile.querySelector('.worth').textContent = priced ? 'worth ' + money(worth) : 'no Pulse price';
-      panel.querySelector('.summary').textContent = n + ' spare copies of ' + items.length + ' card(s)'
-        + (!priced ? ' · no Pulse prices' : ' · worth ' + money(worth) + ' at Pulse prices'
-           + (priced < items.length ? ' (' + (items.length - priced) + ' unpriced)' : ''));
-    });
-    [...tiles.children].sort((a, b) => b.dataset.worth - a.dataset.worth)
-      .forEach(t => tiles.append(t));
-    const stat = document.querySelector('.spares-stat');
-    if (!sets) { spares.remove(); stat.remove(); }
-    else {
-      spares.querySelector('.lang-sub').textContent = copies + ' spare copies of ' + cards
-        + ' card(s) in ' + sets + ' set(s) · worth ' + money(total) + ' at Pulse prices';
-      stat.querySelector('b').textContent = copies;
-      stat.querySelector('span').textContent = 'spares · ' + money(total);
-    }
-  }
   const asof = document.getElementById('prices-asof');
   if (any && data.asof) asof.textContent = ' · prices from ' + data.asof;
   const sw = document.getElementById('prices');
@@ -1192,72 +1117,8 @@ def _set_group(sets, prefix, ordered=None):
     return f'<div class="sets grid">{tiles}</div>{panels}'
 
 
-def _spare_card(r, c):
-    """A spare card in a set's spares panel: like a missing card, plus how
-    many copies are spare (data-count, which the page's script multiplies
-    by the Pulse price)."""
-    e = html.escape
-    name, name_en = c.get("name") or "", c.get("name_en")
-    small, large = card_images(r, c)
-    badge = rarity_badge(c.get("rarity"), r["tcgdex_lang"], r["set_id"], c.get("localId") or "")
-    pic = (f'<a class="pic" href="{e(large)}" target="_blank" rel="noopener">'
-           f'<img data-src="{e(small)}" alt="" loading="lazy" '
-           f'onerror="this.className=\'broken\'">{badge}</a>' if small
-           else f'<a class="pic">{badge}</a>')
-    en = f'<span class="en">{e(name_en)}</span>' if name_en and name_en != name else ""
-    finish = f'<span class="en">{e(c["finish_name"])}</span>' if c.get("finish_name") else ""
-    # The export doesn't say which currency its purchase prices are in.
-    paid = (f"RareCandy purchase price {c['paid']}" if c.get("paid")
-            else "No purchase price on RareCandy")
-    # Only a plain print's Pulse price is looked up (see price_search.py).
-    priced = "" if c.get("finish") not in (None, FINISH_NORMAL) else f' data-id="{e(c.get("id") or "")}"'
-    cls = "card spare base" if c.get("base") else "card spare"
-    return (f'<li class="{cls}"{priced} data-count="{c["spares"]}">{pic}'
-            f'<span class="num">#{e(c.get("localId") or "?")}</span>'
-            f'<span class="cname">{e(name)}</span>{en}{finish}'
-            f'<span class="qty" title="{e(paid)}">×{c["spares"]}</span></li>')
-
-
-def _spares_section(sets, min_price):
-    """The Spares section: a tile per set with cards owned more than once,
-    most spares first, each opening that set's spares. The page's script
-    leaves out base cards (see find_missing) not worth more than `min_price`
-    each at Pulse prices, or with no Pulse price, recounts what's left,
-    adds up what it's worth and sorts it most valuable first. The counts
-    written here are every spare's, for before it does."""
-    e = html.escape
-    sets = sorted(sets, key=lambda r: (-sum(c["spares"] for c in r["spares"]),
-                                       r["set_name"].lower()))
-    tiles, panels = [], []
-    for i, r in enumerate(sets):
-        pid, copies = f"spares-{i}", sum(c["spares"] for c in r["spares"])
-        tiles.append(
-            f'<button type="button" class="tile spare-tile" data-panel="{pid}" aria-expanded="false" '
-            f'aria-controls="{pid}"><span class="count"><b>{copies}</b><small>spare</small></span>'
-            f'<span class="tname">{e(r["set_name"])}</span>'
-            f'<span class="meta">{e(r["set_id"])} · {e(r["language"])} · '
-            f'<span class="ncards">{len(r["spares"])} card(s)</span></span>'
-            f'<span class="chip worth"></span></button>')
-        panels.append(
-            f'<div class="panel spare" id="{pid}" hidden><div class="phead"><div>'
-            f'<h4>{e(r["set_name"])} spares</h4><p>{e(r["set_id"])} · {e(r["language"])} · '
-            f'<span class="summary">{copies} spare copies of {len(r["spares"])} card(s)</span></p></div>'
-            f'<button type="button" class="close" aria-label="Close">×</button></div>'
-            f'<ul class="cards">{"".join(_spare_card(r, c) for c in r["spares"])}</ul></div>')
-    copies = sum(c["spares"] for r in sets for c in r["spares"])
-    cards = sum(len(r["spares"]) for r in sets)
-    return (f'<section class="spares" id="spares" data-min="{min_price:g}"><h2>Spares</h2>'
-            f'<p class="lang-sub">{copies} spare copies of {cards} card(s) in {len(sets)} set(s)</p>'
-            f'<p class="lang-sub"><a href="{SPARES_HTML_NAME}">Every spare, with prices, for '
-            f'trading →</a></p>'
-            f'<div class="grid">{"".join(tiles)}</div>{"".join(panels)}'
-            f'<p class="hint">Pick a set to see its spares, most valuable first. Cards in a '
-            f"set's base (not its secret rares) are only counted when they're worth more than "
-            f"£{min_price:g} each.</p></section>")
-
-
 def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10, ordered=None,
-               prices=None, spares_min_price=1):
+               prices=None):
     """A page to look over: a section per language, the one you own the most
     cards in first, split by series, newest first, with a tile per set
     coloured by how complete it is and saying how many cards it's missing,
@@ -1269,9 +1130,8 @@ def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10
     cards on order (`ordered`, from read_ordered_shops) are marked with a gem.
     Each missing card shows the prices in `prices` (see card_prices), which
     price_search.py refreshes after each search. Cards owned more than once
-    (every set's "spares", whatever its completion) get a Spares section at
-    the end, worth whatever their Pulse prices add up to; base cards worth
-    `spares_min_price` or less each aren't counted (see _spares_section)."""
+    (every set's "spares", whatever its completion) are on their own page,
+    spares.html (see spares_page.py), which a "spares" tile links to."""
     e = html.escape
     shown = [r for r in [*results, *below] if completion(r) >= hide_below]
     hidden = {}
@@ -1300,8 +1160,8 @@ def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10
     spare_sets = [r for r in [*results, *below] if r.get("spares")]
     if spare_sets:
         copies = sum(c["spares"] for r in spare_sets for c in r["spares"])
-        stats += (f'<a class="stat spares-stat" href="#spares"><b>{copies}</b>'
-                  f'<span>spares</span></a>')
+        stats += (f'<a class="stat" href="{SPARES_HTML_NAME}"><b>{copies}</b>'
+                  f'<span>spares →</span></a>')
     legend = "".join(f'<span class="t{len(TIERS) - 1 - i}">{label}</span>'
                      for i, (_, label) in enumerate(TIERS))
     if ordered:
@@ -1340,8 +1200,6 @@ def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10
             parts.append(f'<h3>{e(name)} <span>{len(group)} set(s)</span></h3>'
                          + _set_group(group, f"s{n}-{m}", ordered))
         parts.append('<p class="hint">Pick a set to see the cards it\'s missing.</p></section>')
-    if spare_sets:
-        parts.append(_spares_section(spare_sets, spares_min_price))
     if unmatched:
         items = "".join(f"<li>{e(n)} ({e(lang)}): {e(why)}</li>" for n, lang, why in unmatched)
         parts.append(f'<details class="unmatched"><summary>Couldn\'t check {len(unmatched)} '
@@ -1396,9 +1254,9 @@ def build_arg_parser():
                         "spare, for price_search.py to price (default: spares.csv next to "
                         "--out).")
     p.add_argument("--spares-min-price", type=float, default=1, metavar="AMOUNT",
-                   help="On the --html page, only count spares in a set's base (not its "
-                        "secret rares) whose Pulse price is more than this (default: "
-                        "%(default)g).")
+                   help="On the spares page, spares in a set's main numbering (not past it) "
+                        "worth this or less each at Pulse prices, or unpriced, count as bulk "
+                        "(default: %(default)g).")
     p.add_argument("--no-english-names", dest="english_names", action="store_false",
                    help="Skip looking up English names for non-English cards (saves "
                         "Cardmarket's ~14 MB product list and one TCGdex request per card).")
@@ -1486,7 +1344,7 @@ def main(argv=None):
     ensure_parent(html_out)
     write_html(results, unmatched, html_out, below, args.min_complete, args.html_min_complete,
                read_ordered_shops(args.ordered),
-               prices_for(os.path.dirname(os.path.abspath(args.out))), args.spares_min_price)
+               prices_for(os.path.dirname(os.path.abspath(args.out))))
     print(f"Wrote the set overview to {os.path.abspath(html_out)}")
     if args.json:
         ensure_parent(args.json)

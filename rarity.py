@@ -42,6 +42,16 @@ JA_RARITY_CODES = {
     # TCGdex calls some Japanese SRs "Secret Rare" (M1S-078), the rest "Ultra Rare".
     "secret rare": "SR",
 }
+# What each Japanese code stands for, shown when a badge is hovered: TCGdex's
+# English names don't match (its "Illustration rare" is an Art Rare, AR).
+JA_RARITY_NAMES = {
+    "C": "Common", "U": "Uncommon", "R": "Rare", "RR": "Double Rare", "RRR": "Triple Rare",
+    "AR": "Art Rare", "SR": "Super Rare", "SAR": "Special Art Rare", "UR": "Ultra Rare",
+    "MUR": "Mega Ultra Rare", "S": "Shiny Rare", "SSR": "Shiny Super Rare",
+    "CHR": "Character Rare", "CSR": "Character Super Rare", "K": "Radiant Rare",
+    "FUR": "Futuristic Rare", "CC": "Classic Collection", "ACE": "ACE SPEC Rare",
+    "BWR": "Black White Rare",
+}
 # Each rarity's badge colour (the CSS class r-<colour>), climbing from grey
 # through silver, bronze and gold to the deep gold of the rarest (UR/MUR),
 # with a rainbow for M6a's RGB rares, rarer still. Rarities that sit
@@ -91,7 +101,10 @@ def rarity_badge(rarity, lang="en", set_id="", number=""):
     colour = "sr" if lang == "ja" and key == "secret rare" else RARITY_COLOURS.get(key)
     e = html.escape
     cls = f"rarity r-{colour}" if colour else "rarity"
-    return f'<span class="{cls}" title="{e(rarity)}">{e(label)}</span>'
+    title = rarity
+    if lang == "ja":
+        title = "RGB Rare" if label.endswith("/RGB") else JA_RARITY_NAMES.get(label, rarity)
+    return f'<span class="{cls}" title="{e(title)}">{e(label)}</span>'
 
 
 # The look of every badge, and each rarity's colours (see RARITY_COLOURS).

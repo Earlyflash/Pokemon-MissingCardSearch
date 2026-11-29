@@ -1,6 +1,6 @@
 #!/bin/sh
 # Uploads missing_cards.html, price_table.html and spares.html from ~/PokemonData (or
-# $POKEMON_DATA_DIR) to Cloudflare Pages, with a small index.html linking
+# $POKEMON_DATA_DIR) to Cloudflare Pages, with a homepage (homepage.py) linking
 # them, so they can be read from anywhere without opening up this machine.
 # Needs CLOUDFLARE_API_TOKEN (a token with "Account > Cloudflare Pages >
 # Edit") and CLOUDFLARE_ACCOUNT_ID, from the environment or the data
@@ -39,22 +39,9 @@ for page in missing_cards.html price_table.html spares.html; do
 done
 [ -n "$found" ] || { echo "publish.sh: nothing to publish" >&2; exit 1; }
 
-{
-    echo '<!doctype html><meta charset="utf-8">'
-    echo '<meta name="viewport" content="width=device-width, initial-scale=1">'
-    echo '<title>Pokémon cards</title>'
-    echo '<body style="font-family: system-ui, sans-serif; margin: 2em">'
-    echo "<p>Updated $(date '+%Y-%m-%d %H:%M')</p><ul>"
-    for page in $found; do
-        case "$page" in
-            missing_cards.html) label="Missing cards" ;;
-            price_table.html) label="Prices" ;;
-            spares.html) label="Spares" ;;
-        esac
-        echo "<li><a href=\"$page\">$label</a></li>"
-    done
-    echo '</ul>'
-} > "$SITE/index.html"
+# The homepage: a tile per page with its numbers (see homepage.py).
+# shellcheck disable=SC2086  # found is a list of page names
+python3 "$(dirname "$0")/homepage.py" --out "$SITE/index.html" --data "$DATA_DIR" $found || exit 1
 
 # Pages won't deploy to a project that doesn't exist, so make it first time.
 if ! $WRANGLER pages project list 2>/dev/null | grep -q " $PROJECT "; then
