@@ -1,0 +1,5 @@
+# UCP agent profile: shops fetch this before answering a catalog search, and
+# the UCP spec needs it cacheable ("public", max-age of at least 60s).
+/ucp-agent.json
+  Cache-Control: public, max-age=3600
+  Content-Type: application/json

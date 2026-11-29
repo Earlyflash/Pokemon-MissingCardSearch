@@ -2,6 +2,8 @@
 # Uploads missing_cards.html, price_table.html and spares.html from ~/PokemonData (or
 # $POKEMON_DATA_DIR) to Cloudflare Pages, with a homepage (homepage.py) linking
 # them, so they can be read from anywhere without opening up this machine.
+# It also uploads site/ucp-agent.json, the agent profile Shopify's catalog
+# search asks for, so shops can check who is searching.
 # Needs CLOUDFLARE_API_TOKEN (a token with "Account > Cloudflare Pages >
 # Edit") and CLOUDFLARE_ACCOUNT_ID, from the environment or the data
 # folder's .env; CF_PAGES_PROJECT names the Pages project (default
@@ -38,6 +40,10 @@ for page in missing_cards.html price_table.html spares.html; do
     fi
 done
 [ -n "$found" ] || { echo "publish.sh: nothing to publish" >&2; exit 1; }
+
+# Fixed files from site/: the UCP agent profile that Shopify shops' catalog
+# search fetches (ucp-agent.json) and the _headers that make it cacheable.
+cp "$(dirname "$0")/site/ucp-agent.json" "$(dirname "$0")/site/_headers" "$SITE/" || exit 1
 
 # The homepage: a tile per page with its numbers (see homepage.py).
 # shellcheck disable=SC2086  # found is a list of page names
