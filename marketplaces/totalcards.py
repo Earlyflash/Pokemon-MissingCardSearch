@@ -1,12 +1,22 @@
 """
 Total Cards (totalcards.net), a UK Shopify shop with prices in GBP. This
-plugin reads its Japanese singles collection.
+plugin looks for Japanese singles.
 
-The shop's agents.md lists the public Shopify collection JSON as its
-read-only route for agents. It serves 250 products a page; the collection is
-about 8,400 products (35 requests), most of them out of stock, so the plugin
-reads it once per run and matches missing cards locally rather than
-searching card by card.
+Each set's in-stock listings come from the shop's catalog search (see
+shopify_ucp.py), searched for the set's code and name, a few requests a set.
+Until 2026-11-29 the plugin read the whole Japanese singles collection's
+products.json instead: about 8,400 products in 35 pages, most of them sold
+out, which Shopify's 429s stretched to 2-2.5 hours a night, mostly left on
+cached copies. The search found the same offers on 2026-11-29, plus two
+listed since the cache was made.
+
+The search covers the whole shop, so English, Korean and other games' cards
+come back too. A product counts as Japanese if a variant's SKU says so
+("POKJPSC-22304", "PKMJPSCM3-098", "POK-M-SV8A-112-837777-JPN-NM"), its title
+or description does ("... 005/086 Japanese", "JPN", "from the Japanese
+set"), or it has a Japanese Language option. On 2026-11-29 that took in all
+but 53 of the collection's 8,423 products (2 of them in stock, both older
+sets), and none of the English cards the searches returned.
 
 Titles name the set in English, sometimes after its series, then the card
 and its number:
@@ -24,25 +34,23 @@ The number after the slash is often the set's full count rather than the
 printed total, so it isn't checked.
 
 Most products are one listing with no options. Some carry every language
-and condition as options, and those are sold in several languages even in
-this Japanese collection, so only variants whose Language is Japanese (or
-that have no Language) become offers. Conditions follow the Cardmarket
-scale (MT/NM/EX/GD/LP/PL/PO) and map to base.CONDITIONS; a product with no
-Condition option has an unknown condition. Graded slabs name the company and
-grade in the title ("(PSA 10 Graded Slab)") or in options.
+and condition as options, and those are sold in several languages, so only
+variants whose Language is Japanese (or that have no Language) become
+offers. Conditions follow the Cardmarket scale (MT/NM/EX/GD/LP/PL/PO) and map
+to base.CONDITIONS; a product with no Condition option has an unknown
+condition. Graded slabs name the company and grade in the title ("(PSA 10
+Graded Slab)") or in options.
 """
 import re
 from decimal import Decimal
 
+from marketplaces import shopify_ucp
 from marketplaces.base import MATCH_EXACT, Marketplace, Offer
 from marketplaces.cardcargo import normalize_code
 from marketplaces.deckdhq import normalize_number, normalize_text
 
 SHOP = "https://totalcards.net"
-COLLECTION_URL = SHOP + "/collections/pokemon-japanese-single-cards/products.json?limit={limit}&page={page}"
 PRODUCT_PAGE = SHOP + "/products/{handle}?variant={variant}"
-PAGE_SIZE = 250  # Shopify's maximum
-MAX_PAGES = 200  # safety stop
 
 # The shop's English set name -> TCGdex set id.
 SET_IDS = {normalize_text(name): set_id for name, set_id in {
@@ -114,6 +122,8 @@ NUMBER = re.compile(r"(?:^|\s)(?P<number>[A-Za-z]{0,3}\d+[a-z]?)(?:/(?P<total>[A
                     r"(?:\s*\([^)]*\)|\s+(?:MT|NM|EX|GD|LP|PL|PO|Japanese|JPN|JP)\b|\s*/)*\s*$", re.I)
 LANGUAGE_SUFFIX = re.compile(r"\s+(?:JP|JPN|Japanese)$", re.I)
 CONDITIONS = {"MT": "NM", "NM": "NM", "EX": "LP", "GD": "MP", "LP": "MP", "PL": "HP", "PO": "DMG"}
+JAPANESE_SKU = re.compile(r"JP(?:N|SC)", re.I)
+JAPANESE_TEXT = re.compile(r"\b(?:Japanese|JPN)\b", re.I)
 GRADE = re.compile(r"\b(PSA|BGS|CGC|SGC|ACE|TAG|ARS|GetGraded|Beckett)\b[^()\d]{0,20}?(\d+(?:\.\d)?)\b", re.I)
 
 
@@ -133,6 +143,16 @@ def parse_title(title):
     sets = [normalize_text(LANGUAGE_SUFFIX.sub("", s)) for s in segments[:-1] if s]
     return {"number": normalize_number(m.group("number")), "sets": sets,
             "promo": total if total and not total.isdigit() else None}
+
+
+def japanese(product):
+    """True if the product is a Japanese card: by SKU, title, description or
+    Language option (see the module docstring)."""
+    if any(JAPANESE_SKU.search(v.get("sku") or "") for v in product.get("variants", [])):
+        return True
+    if JAPANESE_TEXT.search(product.get("title", "") + " " + (product.get("body_html") or "")):
+        return True
+    return any(options(product, v).get("Language") == "Japanese" for v in product.get("variants", []))
 
 
 def matches(parsed, card):
@@ -174,33 +194,24 @@ def grade(product, opts):
 class TotalCards(Marketplace):
     id = "totalcards"
     name = "Total Cards"
-    languages = {"ja"}     # this collection is Japanese singles; other languages are filtered out
+    languages = {"ja"}     # Japanese singles only; other languages are filtered out
     min_interval = 1.0
     rate_group = "shopify"  # Shopify throttles one connection across all its shops
 
-    def catalogue(self, ctx):
-        """Every product in the Japanese singles collection, fetched once per run."""
-        if "products" not in ctx.state:
-            products, seen = [], set()
-            for page in range(1, MAX_PAGES + 1):
-                rows = ctx.fetch(COLLECTION_URL.format(limit=PAGE_SIZE, page=page),
-                                 as_json=True).get("products", [])
-                for row in rows:
-                    if row.get("id") not in seen:
-                        seen.add(row.get("id"))
-                        products.append(row)
-                if len(rows) < PAGE_SIZE:
-                    break
-            ctx.debug(f"{len(products)} products in the Japanese singles collection")
-            ctx.state["products"] = [(p, parse_title(p.get("title"))) for p in products]
-        return ctx.state["products"]
+    def catalogue(self, ctx, cards):
+        """(product, parsed title) for every in-stock Japanese product the
+        shop's catalog search finds for this set's code and name."""
+        found = shopify_ucp.search_products(ctx, SHOP, shopify_ucp.set_queries(cards))
+        products = [p for p in found if japanese(p)]
+        ctx.debug(f"{len(products)} in-stock Japanese product(s) of {len(found)} found for {cards[0].set_id}")
+        return [(p, parse_title(p.get("title"))) for p in products]
 
     def search_set(self, cards, ctx):
         by_number = {}
         for card in cards:
             by_number.setdefault(normalize_number(card.local_id), []).append(card)
         offers = []
-        for product, parsed in self.catalogue(ctx):
+        for product, parsed in self.catalogue(ctx, cards):
             candidates = by_number.get(parsed["number"], []) if parsed else []
             hits = [c for c in candidates if matches(parsed, c)]
             if not hits:

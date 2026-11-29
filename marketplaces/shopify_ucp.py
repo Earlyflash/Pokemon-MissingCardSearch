@@ -25,31 +25,39 @@ from decimal import Decimal
 AGENT_PROFILE = "https://pokepaul.pages.dev/ucp-agent.json"
 PAGE_SIZE = 250   # the most search_catalog returns in one request
 MAX_PAGES = 20    # safety stop for one query
-UNPROCESSABLE_RETRIES = 2
-UNPROCESSABLE_WAIT = 5  # seconds
+# Answers that Shopify sometimes gives a good search, and that the same
+# search a few seconds later doesn't get: "422 Unprocessable Entity" (one set
+# in four shops on 2026-11-29) and "503 Service Unavailable" (Total Cards,
+# on the second page of a long result, in three runs of four on 2026-11-29).
+RETRY_CODES = {422, 503}
+RETRIES = 2
+RETRY_WAIT = 5  # seconds
 
 
 class UCPError(Exception):
     """search_catalog answered with an error instead of results."""
 
 
+def _detail(error):
+    """The start of an error's body, if it's text (a 503 comes gzipped,
+    which doesn't decode)."""
+    try:
+        return error.read(300).decode("utf-8")
+    except Exception:  # noqa: BLE001 -- the status is enough
+        return ""
+
+
 def _call(ctx, shop, payload):
-    """POST one search, retrying a 422: Shopify sometimes answers a good
-    search with "422 Unprocessable Entity" and the same search a few seconds
-    later works (one set in four shops on 2026-11-29)."""
-    for attempt in range(UNPROCESSABLE_RETRIES + 1):
+    """POST one search, retrying a 422 or 503 (see RETRY_CODES)."""
+    for attempt in range(RETRIES + 1):
         try:
             return ctx.post_json(shop + "/api/ucp/mcp", payload)
         except urllib.error.HTTPError as e:
-            if e.code != 422 or attempt == UNPROCESSABLE_RETRIES:
-                detail = ""
-                try:
-                    detail = e.read(300).decode("utf-8", "replace")
-                except Exception:  # noqa: BLE001 -- the status is enough
-                    pass
+            if e.code not in RETRY_CODES or attempt == RETRIES:
+                detail = _detail(e)
                 raise UCPError(f"search_catalog: HTTP {e.code}" + (f" ({detail})" if detail else "")) from e
-            ctx.debug(f"search_catalog: 422, trying again in {UNPROCESSABLE_WAIT}s")
-            ctx._sleep(UNPROCESSABLE_WAIT)
+            ctx.debug(f"search_catalog: {e.code}, trying again in {RETRY_WAIT}s")
+            ctx._sleep(RETRY_WAIT)
 
 
 def search_catalog(ctx, shop, query, keep_going=None, available=True, country="GB", currency="GBP"):
@@ -146,12 +154,12 @@ def as_storefront(product):
     """A search_catalog product in the shape of the storefront's
     products.json, which the plugins were written against: numeric ids,
     tags, body_html, options by name, and per variant its price as a string
-    in pounds, its stock flag and option1..option3."""
+    in pounds, its SKU, its stock flag and option1..option3."""
     names = [o.get("name") for o in product.get("options") or []]
     variants = []
     for v in product.get("variants") or []:
         p = price(v)
-        row = {"id": _int_id(v.get("id")), "title": v.get("title"),
+        row = {"id": _int_id(v.get("id")), "title": v.get("title"), "sku": v.get("sku"),
                "price": None if p is None else str(p), "available": in_stock(v)}
         for i, name in enumerate(names[:3], 1):
             row[f"option{i}"] = option(v, name) if name else None

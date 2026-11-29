@@ -12,6 +12,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from marketplaces import totalcards  # noqa: E402
 from marketplaces.base import MATCH_EXACT, MissingCard, SearchContext  # noqa: E402
+sys.path.insert(0, HERE)
+from shopify_fake import FakeCatalogSearch  # noqa: E402
 
 
 def load_products():
@@ -23,29 +25,23 @@ def card(set_id, set_name, local_id):
     return MissingCard(f"{set_id}-{local_id}", set_id, set_name, local_id, "", "Japanese", "ja")
 
 
-def product(title, *variants, options=("Title",)):
+def product(title, *variants, options=("Title",), sku="POKJPSC-1"):
     """A one-off product; each variant is (title, price, available)."""
     return {"id": title, "handle": "p", "title": title, "tags": ["Pokemon"],
             "options": [{"name": n} for n in options],
-            "variants": [{"id": i, "title": t, "option1": t.split(" / ")[0],
+            "variants": [{"id": i, "title": t, "sku": sku, "option1": t.split(" / ")[0],
                           "option2": t.split(" / ")[1] if " / " in t else None,
                           "price": price, "available": available}
                          for i, (t, price, available) in enumerate(variants)]}
 
 
-class FakeContext(SearchContext):
-    """Serves the fixture a `limit` at a time, like Shopify's page= paging."""
+class FakeContext(FakeCatalogSearch, SearchContext):
+    """Answers the shop's catalog search with the fixture's in-stock products."""
 
     def __init__(self, products=None):
         super().__init__(totalcards.PLUGIN)
         self.products = load_products() if products is None else products
-        self.urls = []
-
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
-        self.urls.append(url)
-        query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
-        limit, page = int(query["limit"]), int(query["page"])
-        return {"products": self.products[(page - 1) * limit:page * limit]}
+        self.searches = []
 
 
 def search(*cards, ctx=None):
@@ -80,14 +76,31 @@ class ParseTests(unittest.TestCase):
 
 
 class CatalogueTests(unittest.TestCase):
-    def test_reads_every_page_once_per_run(self):
+    def test_searches_the_sets_code_and_name(self):
         ctx = FakeContext()
-        with mock.patch.object(totalcards, "PAGE_SIZE", 3):
-            search(card("SV2a", "Pokémon Card 151", "201"), ctx=ctx)
-            search(card("SV9a", "Heat Wave Arena", "083"), ctx=ctx)
-        # 8 products at 3 a page: the third page is short, so paging stops there.
-        self.assertEqual([u.rsplit("page=", 1)[1] for u in ctx.urls], ["1", "2", "3"])
-        self.assertEqual(len(ctx.state["products"]), 8)
+        search(card("M3", "Nihil Zero", "111"), ctx=ctx)
+        self.assertEqual([q for _, q in ctx.searches], ["M3", "Nihil Zero"])
+        self.assertEqual({u for u, _ in ctx.searches}, {"https://totalcards.net/api/ucp/mcp"})
+
+    def test_japanese_by_sku_title_description_or_language(self):
+        def english(**changes):
+            p = product("Pokemon - Scarlet & Violet - 151 - Mewtwo - 150/165",
+                        ("Default Title", "1.00", True), sku="PKMSCSV3PT5-150")
+            p.update(changes)
+            return p
+        self.assertFalse(totalcards.japanese(english()))
+        self.assertTrue(totalcards.japanese(product("Pokemon - A - B - 001/100", ("Default Title", "1", True),
+                                                    sku="POK-M-SV8A-112-837777-JPN-NM")))
+        self.assertTrue(totalcards.japanese(english(title="Pokemon - Battle Region - Honey - 062/067 (Japanese)")))
+        self.assertTrue(totalcards.japanese(english(body_html="Flygon 088/080 is a Pokémon card from the Japanese set Inferno X.")))
+        self.assertTrue(totalcards.japanese(product("Pokemon - A - B - 001/100", ("Japanese / NM", "1", True),
+                                                    options=("Language", "Condition"), sku="POK-1")))
+
+    def test_english_card_with_a_japanese_cards_set_and_number_is_skipped(self):
+        # The shop's English 151 is "151", which SET_IDS maps to SV2a.
+        products = [product("Pokemon - Scarlet & Violet - 151 - Mewtwo - 150/165",
+                            ("Default Title", "1.00", True), sku="PKMSCSV3PT5-150")]
+        self.assertEqual(search(card("SV2a", "Pokémon Card 151", "150"), ctx=FakeContext(products)), [])
 
 
 class MatchingTests(unittest.TestCase):

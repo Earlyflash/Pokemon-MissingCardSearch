@@ -25,7 +25,7 @@ def product(title, tags=(), available=True):
     return {"id": "gid://shopify/Product/7", "title": title, "handle": "h", "tags": list(tags),
             "description": {"html": "Card is in NM condition."},
             "options": [{"name": "Language"}, {"name": "Condition"}],
-            "variants": [{"id": "gid://shopify/ProductVariant/9", "title": "Japanese / NM",
+            "variants": [{"id": "gid://shopify/ProductVariant/9", "title": "Japanese / NM", "sku": "POKJPSC-1",
                           "price": {"amount": 1299, "currency": "GBP"},
                           "availability": {"available": available},
                           "options": [{"name": "Condition", "label": "NM"},
@@ -56,12 +56,17 @@ class SearchTests(unittest.TestCase):
     def test_a_422_is_tried_again(self):
         ctx = Context([http_error(422), reply([product("A")])])
         self.assertEqual(len(shopify_ucp.search_catalog(ctx, "https://shop", "m2a")), 1)
-        self.assertEqual(ctx.sleeps, [shopify_ucp.UNPROCESSABLE_WAIT])
+        self.assertEqual(ctx.sleeps, [shopify_ucp.RETRY_WAIT])
 
     def test_a_422_that_keeps_coming_is_an_error(self):
-        ctx = Context([http_error(422)] * (shopify_ucp.UNPROCESSABLE_RETRIES + 1))
+        ctx = Context([http_error(422)] * (shopify_ucp.RETRIES + 1))
         with self.assertRaisesRegex(shopify_ucp.UCPError, "HTTP 422.*nope"):
             shopify_ucp.search_catalog(ctx, "https://shop", "m2a")
+
+    def test_a_503_is_tried_again(self):
+        ctx = Context([http_error(503), reply([product("A")])])
+        self.assertEqual(len(shopify_ucp.search_catalog(ctx, "https://shop", "m2a")), 1)
+        self.assertEqual(ctx.sleeps, [shopify_ucp.RETRY_WAIT])
 
     def test_other_errors_are_not_retried(self):
         ctx = Context([http_error(500)])
@@ -92,8 +97,8 @@ class StorefrontShapeTests(unittest.TestCase):
         self.assertEqual(row["body_html"], "Card is in NM condition.")
         self.assertEqual(row["options"], [{"name": "Language"}, {"name": "Condition"}])
         # option1..n follow the product's option order, whatever order the variant lists them in.
-        self.assertEqual(row["variants"], [{"id": 9, "title": "Japanese / NM", "price": "12.99",
-                                            "available": True, "option1": "Japanese", "option2": "NM"}])
+        self.assertEqual(row["variants"], [{"id": 9, "title": "Japanese / NM", "sku": "POKJPSC-1",
+                                            "price": "12.99", "available": True, "option1": "Japanese", "option2": "NM"}])
 
 
 if __name__ == "__main__":

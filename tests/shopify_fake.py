@@ -17,6 +17,7 @@ def to_ucp(product):
         "description": {"html": text},
         "options": [{"name": n} for n in names],
         "variants": [{"id": f"gid://shopify/ProductVariant/{v.get('id')}", "title": v.get("title"),
+                      "sku": v.get("sku"),
                       "price": {"amount": int(Decimal(str(v["price"])) * 100), "currency": "GBP"},
                       "availability": {"available": bool(v.get("available"))},
                       "options": [{"name": n, "label": v.get(f"option{i}")}
