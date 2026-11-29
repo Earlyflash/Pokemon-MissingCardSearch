@@ -12,8 +12,9 @@
 # --cache-ttl 0 rechecks every page with the shops; unchanged pages cost a
 # short "not modified" reply rather than a download. With
 # CLOUDFLARE_API_TOKEN in the environment or the data folder's .env, the
-# pages are then uploaded to Cloudflare Pages by publish.sh. The log keeps
-# its last LOG_LINES (default 20000) lines. Anything that fails, and a
+# pages are uploaded to Cloudflare Pages by publish.sh twice: before the
+# search (fresh missing cards and spares, last night's prices) and after it.
+# The log keeps its last LOG_LINES (default 20000) lines. Anything that fails, and a
 # RareCandy login that needs redoing, is noted in nightly_problems.txt and
 # emailed to you at the end by alert_email.sh.
 DATA_DIR="${POKEMON_DATA_DIR:-$HOME/PokemonData}"
@@ -46,8 +47,18 @@ if [ -n "$RARECANDY_PROFILE" ]; then
     rm -f "$EXPORT_OUT"
 fi
 ./arrived_emails.sh >> "$LOG" 2>&1 || problem "arrived_emails.sh failed (exit $?)."
-python3 price_search.py --cache-ttl 0 >> "$LOG" 2>&1 || problem "price_search.py failed (exit $?)."
+publishing=""
 if [ -n "$CLOUDFLARE_API_TOKEN" ] || grep -q '^CLOUDFLARE_API_TOKEN=' "$DATA_DIR/.env" 2>/dev/null; then
+    publishing=1
+fi
+# Upload once before the search too: the new missing cards and spares go
+# online straight away (with last night's prices), however long the shops
+# take, and the agent profile the Shopify catalog search needs is up.
+if [ -n "$publishing" ]; then
+    ./publish.sh >> "$LOG" 2>&1 || problem "publish.sh failed before the search (exit $?)."
+fi
+python3 price_search.py --cache-ttl 0 >> "$LOG" 2>&1 || problem "price_search.py failed (exit $?)."
+if [ -n "$publishing" ]; then
     ./publish.sh >> "$LOG" 2>&1 || problem "publish.sh failed (exit $?), so the pages online weren't updated."
 fi
 ./alert_email.sh >> "$LOG" 2>&1

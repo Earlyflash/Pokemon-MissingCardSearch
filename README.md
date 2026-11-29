@@ -513,7 +513,8 @@ project is called something else). If you put Cloudflare Access in front of
 the site, leave `/ucp-agent.json` outside it, or the shops can't read it.
 
 Once `CLOUDFLARE_API_TOKEN` is set, `nightly_search.sh` runs `publish.sh`
-after each search. It uses Wrangler 3 through `npx` (Wrangler 4 needs
+before each search (so the new missing cards and spares are online within
+minutes, with the previous night's prices) and again after it. It uses Wrangler 3 through `npx` (Wrangler 4 needs
 Node 22), so it needs Node.js and npm.
 
 **The pages are public** to anyone who finds the URL. To keep them to
