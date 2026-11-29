@@ -2,6 +2,8 @@
 # Runs the price search overnight so the cache, offers.csv and
 # price_table.html in ~/PokemonData (or $POKEMON_DATA_DIR) are fresh in the
 # morning. Schedule it with cron (see "Running it overnight" in README.md).
+# It first pulls the latest code (update.sh) and restarts itself to run it;
+# set NIGHTLY_NO_UPDATE=1 to skip that.
 # With RARECANDY_PROFILE set, it first re-exports that RareCandy profile and
 # rewrites missing_cards.csv (moving arrived cards out of ordered.txt); if
 # that fails, the search uses the missing_cards.csv already there.
@@ -19,7 +21,12 @@ LOG="$DATA_DIR/nightly_search.log"
 if [ -f "$LOG" ]; then
     tail -n "${LOG_LINES:-20000}" "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 fi
-echo "=== $(date '+%Y-%m-%d %H:%M') nightly search" >> "$LOG"
+[ -z "$NIGHTLY_UPDATED" ] && echo "=== $(date '+%Y-%m-%d %H:%M') nightly search" >> "$LOG"
+if [ -z "$NIGHTLY_NO_UPDATE$NIGHTLY_UPDATED" ]; then
+    # sh reads this file as it goes, so carry on in the updated copy, not this one.
+    sh ./update.sh >> "$LOG" 2>&1
+    NIGHTLY_UPDATED=1 exec sh "./$(basename "$0")" "$@"
+fi
 if [ -n "$RARECANDY_PROFILE" ]; then
     python3 missing_cards.py --profile "$RARECANDY_PROFILE" >> "$LOG" 2>&1
 fi

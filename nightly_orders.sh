@@ -6,6 +6,8 @@
 # ORDER_EMAIL_TOOLS to another connector's tool names). Claude may only read
 # email, read the data folder, edit ordered.txt and look cards up on TCGdex.
 # Run it before nightly_search.sh (see "Running it overnight" in README.md).
+# It first pulls the latest code (update.sh) and restarts itself to run it;
+# set NIGHTLY_NO_UPDATE=1 to skip that.
 # Claude is stopped after ORDER_EMAIL_TIMEOUT (default 20m) so a hung run
 # can't hold up the search, and the log keeps its last LOG_LINES (default
 # 5000) lines.
@@ -21,8 +23,13 @@ LOG="$DATA_DIR/nightly_orders.log"
 if [ -f "$LOG" ]; then
     tail -n "${LOG_LINES:-5000}" "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 fi
+[ -z "$NIGHTLY_UPDATED" ] && echo "=== $(date '+%Y-%m-%d %H:%M') order emails" >> "$LOG"
+if [ -z "$NIGHTLY_NO_UPDATE$NIGHTLY_UPDATED" ]; then
+    # sh reads this file as it goes, so carry on in the updated copy, not this one.
+    sh "$REPO/update.sh" >> "$LOG" 2>&1
+    NIGHTLY_UPDATED=1 exec sh "$REPO/$(basename "$0")" "$@"
+fi
 {
-    echo "=== $(date '+%Y-%m-%d %H:%M') order emails"
     # shellcheck disable=SC2086  # EMAIL_TOOLS is a list
     timeout "${ORDER_EMAIL_TIMEOUT:-20m}" "$CLAUDE" -p "$(cat "$REPO/order_emails_prompt.txt")" \
         --allowedTools $EMAIL_TOOLS "Read($DATA_RULE/**)" \

@@ -406,6 +406,14 @@ using the folder you cloned into):
 0 3 * * * /path/to/Pokemon-MissingCardSearch/nightly_search.sh
 ```
 
+Each night it first brings the code up to date with `update.sh`, a
+fast-forward `git pull` plus `git submodule update`, then restarts itself
+so the run uses the new code. That way, changes pushed to the repository reach the
+machine without logging in to it. If the pull fails (no network, or local
+changes in the checkout), the log says why and the run carries on with the
+code already there. `nightly_orders.sh` does the same. Set
+`NIGHTLY_NO_UPDATE=1` in the crontab to turn this off.
+
 The machine has to be on at 3am; cron doesn't catch up on a missed run
 (`anacron` or a systemd timer with `Persistent=true` does, if you need
 that). If you use a virtualenv, change `python3` in the script to that
