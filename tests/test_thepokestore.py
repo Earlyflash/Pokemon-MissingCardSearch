@@ -1,6 +1,8 @@
 """The Poké Store plugin tests. The fixture is real products and collections
 captured from the shop's Shopify JSON on 2026-09-23, trimmed to the fields
-the plugin reads, so no network is needed."""
+the plugin reads; FakeContext serves the collections as collections.json
+and the products as Shopify catalog search (search_catalog) results, so no
+network is needed."""
 import json
 import os
 import sys
@@ -19,27 +21,47 @@ def load_fixture():
         return json.load(f)
 
 
+def to_ucp(product):
+    """A products.json product as search_catalog returns it."""
+    return {"id": f"gid://shopify/Product/{product['id']}", "title": product["title"],
+            "handle": product["handle"], "tags": product.get("tags") or [],
+            "variants": [{"id": f"gid://shopify/ProductVariant/{v['id']}", "title": v["title"],
+                          "price": {"amount": int(Decimal(v["price"]) * 100), "currency": "GBP"},
+                          "availability": {"available": v["available"]}}
+                         for v in product["variants"]]}
+
+
 def card(set_id, set_name, local_id):
     return MissingCard(f"{set_id}-{local_id}", set_id, set_name, local_id, "", "Japanese", "ja")
 
 
 class FakeContext(SearchContext):
-    """Serves the fixture a `limit` at a time, like Shopify's page= paging."""
+    """Serves the collections a `limit` at a time, like Shopify's page=
+    paging, and answers search_catalog with the in-stock products whose
+    title or a tag contains the query."""
 
     def __init__(self, products=None, collections=None):
         super().__init__(thepokestore.PLUGIN)
         fixture = load_fixture()
-        self.products = fixture["products"] if products is None else products
+        self.products = [to_ucp(p) for p in (fixture["products"] if products is None else products)]
         self.collections = fixture["collections"] if collections is None else collections
         self.urls = []
+        self.queries = []
 
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
+    def fetch(self, url, headers=None, as_json=False, timeout=30, max_age=None):
         self.urls.append(url)
         query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
         limit, page = int(query["limit"]), int(query["page"])
-        if "/collections.json" in url:
-            return {"collections": self.collections[(page - 1) * limit:page * limit]}
-        return {"products": self.products[(page - 1) * limit:page * limit]}
+        return {"collections": self.collections[(page - 1) * limit:page * limit]}
+
+    def post_json(self, url, payload, timeout=30):
+        catalog = payload["params"]["arguments"]["catalog"]
+        q = catalog["query"].lower()
+        self.queries.append(catalog["query"])
+        hits = [p for p in self.products
+                if (q in p["title"].lower() or any(q in t.lower() for t in p["tags"]))
+                and any(v["availability"]["available"] for v in p["variants"])]
+        return {"result": {"structuredContent": {"products": hits, "pagination": {"has_next_page": False}}}}
 
 
 def search(*cards, ctx=None):
@@ -60,17 +82,30 @@ class ParseTests(unittest.TestCase):
         self.assertNotIn("japanese booster boxes", codes)
 
 
-class CatalogueTests(unittest.TestCase):
-    def test_reads_collections_and_every_page_once_per_run(self):
+class SearchTests(unittest.TestCase):
+    def test_reads_the_collections_once_and_searches_each_set_by_the_shops_name(self):
         ctx = FakeContext()
         with mock.patch.object(thepokestore, "PAGE_SIZE", 4):
             search(card("SV11B", "Black Bolt", "010"), ctx=ctx)
-            search(card("M1S", "Mega Symphonia", "001"), ctx=ctx)
+            search(card("M2a", "MEGA Dream ex", "002"), ctx=ctx)
         pages = [(u.split("?")[0].rsplit("/", 1)[1], u.rsplit("page=", 1)[1]) for u in ctx.urls]
-        # 8 collections and 6 products at 4 a page: both stop on a short page.
-        self.assertEqual(pages, [("collections.json", "1"), ("collections.json", "2"), ("collections.json", "3"),
-                                 ("products.json", "1"), ("products.json", "2")])
-        self.assertEqual(len(ctx.state["products"]), 6)
+        # 8 collections at 4 a page: it stops on the short third page.
+        self.assertEqual(pages, [("collections.json", "1"), ("collections.json", "2"), ("collections.json", "3")])
+        # The shop's spelling, from "Mega Dream ex (m2a)", not RareCandy's "MEGA Dream ex".
+        self.assertEqual(ctx.queries, ["Black Bolt", "Mega Dream ex"])
+
+    def test_a_set_without_a_collection_is_searched_by_our_name(self):
+        ctx = FakeContext(collections=[])
+        search(card("sv9a-other", "Heat Wave Arena", "001"), ctx=ctx)
+        self.assertEqual(ctx.queries, ["Heat Wave Arena"])
+
+    def test_sold_out_print_is_skipped_even_if_sent(self):
+        ctx = FakeContext()
+        ctx.products = [dict(p, variants=[dict(v, availability={"available": False}) for v in p["variants"]])
+                        for p in ctx.products]
+        with mock.patch.object(ctx, "post_json", lambda url, payload, timeout=30: {"result": {
+                "structuredContent": {"products": ctx.products, "pagination": {}}}}):
+            self.assertEqual(search(card("SV11W", "White Flare", "010"), ctx=ctx), [])
 
 
 class MatchingTests(unittest.TestCase):
