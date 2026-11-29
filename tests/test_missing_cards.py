@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -403,6 +404,55 @@ class FindMissingTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             results, _ = missing_cards.find_missing(owned, {})
         self.assertEqual(results[0]["tcgdex_lang"], "en")
+
+
+class RunExporterTests(unittest.TestCase):
+    """The export with MEGA Dream ex finishes is retried, except when the
+    login has expired, and falls back to one without them."""
+
+    def run_with(self, results):
+        """Run run_exporter with export.js answering `results` in turn: each
+        (exit code, stderr). Returns (commands run, printed output)."""
+        calls, answers = [], list(results)
+
+        def fake_run(cmd, stderr=None, text=None):
+            calls.append(cmd)
+            code, err = answers.pop(0) if answers else (0, "")
+            return subprocess.CompletedProcess(cmd, code, stderr=err if stderr else None)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cookies = os.path.join(tmp, "session.json")
+            open(cookies, "w").close()
+            out = io.StringIO()
+            with patch.object(missing_cards.subprocess, "run", fake_run), \
+                 patch.object(missing_cards.os.path, "isfile", lambda p: True), \
+                 patch.object(missing_cards.os.path, "isdir", lambda p: True), \
+                 patch.object(missing_cards.shutil, "which", lambda n: "/usr/bin/node"), \
+                 patch.object(missing_cards.sys, "stderr", io.StringIO()), \
+                 redirect_stdout(out):
+                missing_cards.run_exporter("me", os.path.join(tmp, "out.csv"), ["--cookies", cookies])
+        return calls, out.getvalue()
+
+    def test_a_navigation_race_is_tried_again(self):
+        calls, out = self.run_with([(1, "Export failed: Execution context was destroyed, most likely because of a navigation.\n"),
+                                    (0, "")])
+        self.assertEqual(["--m2a-variants" in c for c in calls], [True, True])
+        self.assertNotIn("--headful", out)
+
+    def test_repeated_failures_fall_back_without_finishes(self):
+        error = (1, "Export failed: Execution context was destroyed\n")
+        calls, out = self.run_with([error] * missing_cards.VARIANT_EXPORT_TRIES)
+        self.assertEqual(["--m2a-variants" in c for c in calls],
+                         [True] * missing_cards.VARIANT_EXPORT_TRIES + [False])
+        self.assertIn("finishes failed 3 times (Export failed: Execution context was destroyed)", out)
+        self.assertNotIn("--headful", out)
+
+    def test_an_expired_login_is_not_retried(self):
+        calls, out = self.run_with([(1, "Export failed: MEGA Dream ex (M2a) variant capture requires being "
+                                        "signed in to rarecandy.com as the profile owner.\n")])
+        self.assertEqual(["--m2a-variants" in c for c in calls], [True, False])
+        self.assertIn("login has expired", out)
+        self.assertIn("--headful", out)
 
 
 class MainTests(unittest.TestCase):

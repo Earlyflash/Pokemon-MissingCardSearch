@@ -109,13 +109,33 @@ CARDMARKET_PRODUCTS_URL = ("https://downloads.s3.cardmarket.com/productCatalog/p
 
 # ------------------------------------------------------ RareCandy export --
 
+# How many times to try the export with MEGA Dream ex finishes before
+# exporting without them. It reads each M2a card's page in turn, and now and
+# then a page navigates mid-read ("Execution context was destroyed", at card
+# 50 of 193 on 2026-11-29) though the login is fine; the next try usually works.
+VARIANT_EXPORT_TRIES = 3
+# What export.js says when the cached RareCandy login no longer works.
+LOGIN_NEEDED = "requires being signed in to rarecandy.com"
+
+
+def run_variant_export(cmd):
+    """Run the export with finishes once, its output shown as usual. Returns
+    (succeeded, the error line export.js ended with, or "")."""
+    proc = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
+    sys.stderr.write(proc.stderr)
+    lines = [l for l in proc.stderr.splitlines() if l.strip()]
+    errors = [l for l in lines if l.startswith("Export failed:")]
+    return proc.returncode == 0, (errors or lines or [""])[-1].strip()
+
+
 def run_exporter(profile, out_csv, extra_args=(), headful=False):
     """Run RareCandyExporter's export.js as-is to produce `out_csv`.
 
     With a RareCandy login cached (or `headful`, which opens a browser to log
     in and caches it), it also asks for each MEGA Dream ex card's finishes
-    (--m2a-variants), which only the profile's owner can see. If that fails
-    -- the login has expired, say -- it exports again without them."""
+    (--m2a-variants), which only the profile's owner can see. That's tried
+    up to VARIANT_EXPORT_TRIES times, unless the login has expired; if it
+    still fails, it exports again without them."""
     export_js = os.path.join(EXPORTER_DIR, "export.js")
     if not os.path.isfile(export_js):
         sys.exit("vendor/RareCandyExporter is empty -- run `git submodule update --init` first.")
@@ -133,11 +153,22 @@ def run_exporter(profile, out_csv, extra_args=(), headful=False):
     cookies = extra_args[list(extra_args).index("--cookies") + 1]
     if headful or os.path.isfile(cookies):
         variant_cmd = [*cmd, "--m2a-variants", *(["--headful"] if headful else [])]
-        print(f"[export] Running RareCandyExporter: {' '.join(variant_cmd[1:])}")
-        if subprocess.run(variant_cmd).returncode == 0:
-            return
-        print("[export] The export with MEGA Dream ex finishes failed; exporting without them "
-              "(run with --headful to sign in to RareCandy again).")
+        error = ""
+        for attempt in range(1, VARIANT_EXPORT_TRIES + 1):
+            print(f"[export] Running RareCandyExporter: {' '.join(variant_cmd[1:])}", flush=True)
+            ok, error = run_variant_export(variant_cmd)
+            if ok:
+                return
+            if LOGIN_NEEDED in error:
+                print("[export] The RareCandy login has expired, so MEGA Dream ex finishes aren't "
+                      "exported: run with --headful to sign in again.", flush=True)
+                break
+            if attempt < VARIANT_EXPORT_TRIES:
+                print(f"[export] The export with MEGA Dream ex finishes failed (try {attempt} of "
+                      f"{VARIANT_EXPORT_TRIES}); trying again.", flush=True)
+        else:
+            print(f"[export] The export with MEGA Dream ex finishes failed {VARIANT_EXPORT_TRIES} times "
+                  f"({error or 'no error given'}); exporting without them.", flush=True)
     else:
         print(f"[export] No RareCandy login cached in {cookies}, so MEGA Dream ex finishes "
               "aren't exported: run once with --headful to sign in.")

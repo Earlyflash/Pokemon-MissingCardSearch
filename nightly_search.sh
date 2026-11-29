@@ -38,10 +38,14 @@ if [ -n "$RARECANDY_PROFILE" ]; then
     status=$?
     cat "$EXPORT_OUT" >> "$LOG"
     # missing_cards.py carries on without the MEGA Dream ex finishes when
-    # the RareCandy login has expired; both of its messages for that say
-    # "--headful".
+    # the RareCandy login has expired (both of its messages for that say
+    # "--headful") or when that export keeps failing for another reason.
     if grep -q '^\[export\].*--headful' "$EXPORT_OUT"; then
-        problem "RareCandy login needed (or the MEGA Dream ex part of the export broke): it ran without the finishes. Run missing_cards.py with --headful to sign in again."
+        problem "RareCandy login needed: it ran without the MEGA Dream ex finishes. Run missing_cards.py with --headful to sign in again."
+    fi
+    failed="$(grep -m1 '^\[export\] The export with MEGA Dream ex finishes failed [0-9]* times' "$EXPORT_OUT")"
+    if [ -n "$failed" ]; then
+        problem "the RareCandy export with MEGA Dream ex finishes kept failing, though the login is fine, so it ran without the finishes: ${failed#\[export\] }"
     fi
     [ "$status" -eq 0 ] || problem "missing_cards.py --profile $RARECANDY_PROFILE failed (exit $status), so missing_cards.csv wasn't updated."
     rm -f "$EXPORT_OUT"
