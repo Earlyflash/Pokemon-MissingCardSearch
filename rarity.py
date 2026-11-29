@@ -6,16 +6,11 @@ The rarities themselves are TCGdex's names for them ("Common",
 "Special illustration rare", ...); missing_cards.add_rarities looks them up.
 """
 import html
-import os
-import sys
 
-_BINDER_TOOL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor",
-                                "pokemon-binder-cover-tool")
 try:
-    if _BINDER_TOOL_DIR not in sys.path:
-        sys.path.insert(0, _BINDER_TOOL_DIR)
-    from binder_cover import _abbreviate_rarity as _abbreviate
-except ImportError:  # no submodule, or no Pillow: initials, as binder_cover falls back to
+    from vendor_binder import binder_cover
+    _abbreviate = binder_cover._abbreviate_rarity
+except ImportError:  # no submodule: initials, as binder_cover falls back to
     def _abbreviate(name):
         return "".join(w[0].upper() for w in name.replace("-", " ").split()) or "?"
 
