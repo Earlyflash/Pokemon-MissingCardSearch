@@ -36,6 +36,7 @@ import marketplaces
 from marketplaces.base import (FINISH_NORMAL, MATCH_LEVELS, MATCH_UNCERTAIN, MissingCard, Offer,
                                SearchContext, finish_key)
 from card_prices import SPARE_PRICES_NAME, read_card_prices, refresh_html
+import site_nav
 import spares_page
 from data_dir import data_path, ensure_parent
 from ordered import read_ordered, read_ordered_shops
@@ -662,20 +663,23 @@ def write_html(groups, listing_ranked, guide_ranked, plugins, currency, path, or
                        "the totals.")
     ordered_note = (f" {n_ordered} card(s) already ordered are shaded and tagged “ordered”, "
                     f"with the shop each was ordered from ringed." if n_ordered else "")
+    ordered_stat = (f'<div class="stat"><b>{n_ordered}</b><span>already ordered</span></div>'
+                    if n_ordered else "")
     doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Missing card prices</title>
-<style>{HTML_STYLE}</style>
+<title>{esc(site_nav.page_title("Prices"))}</title>
+<style>{HTML_STYLE}{site_nav.HEADER_CSS}{site_nav.NAV_CSS}</style>
 </head>
 <body>
-<h1>Missing card prices</h1>
-<p>{grand_found}/{grand_cards} missing card(s) for sale; buying the cheapest of each comes to
-{esc(_money(grand_total, currency))} before shipping. The cheapest listing for each card is
+{site_nav.nav_html("price_table.html")}
+<header class="top"><div class="intro"><h1>Prices</h1>
+<p class="sub">Every shop listing found for the missing cards · updated {datetime.datetime.now():%d %b %Y, %H:%M}</p></div>
+<div class="stats"><div class="stat"><b>{grand_found}/{grand_cards}</b><span>missing cards for sale</span></div><div class="stat"><b>{esc(_money(grand_total, currency))}</b><span>cheapest of each, before shipping</span></div>{ordered_stat}</div></header>
+<p>The cheapest listing for each card is
 highlighted; click a price to open the listing.{ordered_note}{over_note}{guide_note}</p>
-<p>Generated {datetime.datetime.now().strftime("%Y-%m-%d %H:%M")}.</p>
 <label><input type="checkbox" id="only"> Only show cards that are for sale</label>
 <label><input type="checkbox" id="hide-ordered"> Hide cards already ordered</label>
 <label>Sort sets by <select id="sort">

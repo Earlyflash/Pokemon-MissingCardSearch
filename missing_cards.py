@@ -58,6 +58,7 @@ from marketplaces.cardmarket import card_variants, product_id  # noqa: E402
 from card_prices import SPARE_PRICES_NAME, prices_block, prices_for, read_spare_prices  # noqa: E402
 from rarity import BADGE_CSS, rarity_badge  # noqa: E402
 from spares_page import write_spares_html  # noqa: E402
+import site_nav  # noqa: E402
 from ordered import card_key, default_arrived_path, prune_arrived, read_ordered_shops  # noqa: E402
 
 # RareCandyExporter writes a full language name per card (detected from the
@@ -1157,7 +1158,9 @@ def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10
     parts = [
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>Missing Cards</title><style>{HTML_STYLE}{BADGE_CSS}</style></head><body><main>',
+        f'<title>{html.escape(site_nav.page_title("Missing cards"))}</title>'
+        f'<style>{HTML_STYLE}{BADGE_CSS}{site_nav.NAV_CSS}</style></head><body><main>'
+        + site_nav.nav_html("missing_cards.html"),
         '<header class="top"><div class="intro"><h1>Missing cards</h1>'
         f'<p class="sub">Sets under {hide_below:g}% complete are left out · updated '
         f'{datetime.datetime.now():%d %b %Y, %H:%M}<span id="prices-asof"></span></p></div>'
@@ -1326,7 +1329,7 @@ def main(argv=None):
     with open(spares_out, encoding="utf-8-sig", newline="") as f:
         write_spares_html(list(csv.DictReader(f)), read_spare_prices(
             os.path.join(os.path.dirname(os.path.abspath(args.out)), SPARE_PRICES_NAME)),
-            spares_html, args.spares_min_price, os.path.basename(args.html or HTML_NAME))
+            spares_html, args.spares_min_price)
     print(f"Wrote the spares page to {spares_html}")
     html_out = args.html or os.path.join(os.path.dirname(os.path.abspath(args.out)), HTML_NAME)
     ensure_parent(html_out)

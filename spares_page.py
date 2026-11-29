@@ -32,6 +32,7 @@ from card_prices import SPARE_PRICES_NAME, read_spare_prices
 from data_dir import data_path, ensure_parent
 from marketplaces.base import FINISH_NORMAL, finish_key
 from rarity import BADGE_CSS, rarity_badge
+import site_nav
 
 SPARES_NAME = "spares.csv"
 PAGE_NAME = "spares.html"
@@ -504,10 +505,9 @@ def _card(r, money):
             f'{f"<span class=alt>{e(alt)}</span>" if alt else ""}{px}</li>')
 
 
-def write_spares_html(spares, prices, path, min_price=1, overview=None):
+def write_spares_html(spares, prices, path, min_price=1):
     """Write the spares page. `spares` is spares.csv's rows (read_spares),
-    `prices` read_spare_prices' result, `overview` the set overview's file
-    name to link back to (None for no link). Returns the cards listed."""
+    `prices` read_spare_prices' result. Returns the cards listed."""
     e = html.escape
     sym = SYMBOLS.get(prices.get("currency") or "GBP", (prices.get("currency") or "") + " ")
     money = lambda v: f"{sym}{v:,.2f}"  # noqa: E731
@@ -583,7 +583,6 @@ def write_spares_html(spares, prices, path, min_price=1, overview=None):
         for lang in sorted(by_lang, key=lambda k: (k.lower() not in order,
                                                    order.index(k.lower()) if k.lower() in order else 0, k)))
     asof = f" from {prices['asof']}" if prices.get("asof") else ""
-    back = f' · <a href="{e(overview)}">Missing cards</a>' if overview else ""
     unpriced = len(rows) - priced
     note = (f"{unpriced} card(s) have no price: PulseAPI sends none for some commons, "
             "has no promos from some sets, and reverse holos aren't looked up. "
@@ -592,11 +591,12 @@ def write_spares_html(spares, prices, path, min_price=1, overview=None):
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>Spares</title><style>{STYLE}{BADGE_CSS}</style></head>'
-        f'<body class="pics" data-cur="{e(sym)}"><main>'
+        f'<title>{e(site_nav.page_title("Spares"))}</title>'
+        f'<style>{STYLE}{BADGE_CSS}{site_nav.NAV_CSS}</style></head>'
+        f'<body class="pics" data-cur="{e(sym)}"><main>{site_nav.nav_html(PAGE_NAME)}'
         '<header class="top"><div class="intro"><h1>Spares</h1>'
         f'<p class="sub">Cards owned more than once, priced at PulseAPI\'s UK market price for a '
-        f'near-mint copy{e(asof)} · updated {datetime.datetime.now():%d %b %Y, %H:%M}{back}</p></div>'
+        f'near-mint copy{e(asof)} · updated {datetime.datetime.now():%d %b %Y, %H:%M}</p></div>'
         f'<div class="stats">{stats}</div></header>'
         '<div class="controls">'
         '<div class="seg" role="radiogroup" aria-label="View">'
@@ -637,13 +637,13 @@ def write_spares_html(spares, prices, path, min_price=1, overview=None):
     return len(rows)
 
 
-def build(spares_path, prices_path, out, min_price=1, overview="missing_cards.html"):
+def build(spares_path, prices_path, out, min_price=1):
     """Read the CSVs and write the page; returns the cards listed, or None
     when there's no spares.csv to build from."""
     if not os.path.isfile(spares_path):
         return None
     return write_spares_html(read_spares(spares_path), read_spare_prices(prices_path), out,
-                             min_price, overview)
+                             min_price)
 
 
 def main(argv=None):

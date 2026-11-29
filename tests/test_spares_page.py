@@ -52,7 +52,7 @@ class PageTests(unittest.TestCase):
         n, page = self.page([spare("M5-049", "049", 9, "マーイーカ", "Inkay", paid="0.40"),
                              spare("M5-115", "115", 1, "モルペコex", "Morpeko ex", base="",
                                    pic="https://img/m5-115/medium"),
-                             spare("M5-030", "030", 3)], overview="missing_cards.html")
+                             spare("M5-030", "030", 3)])
         self.assertEqual(n, 3)
         self.assertLess(page.index('data-name="morpeko ex"'), page.index('data-name="inkay"'))
         self.assertLess(page.index('data-name="inkay"'), page.index('data-name="x"'))
@@ -68,6 +68,8 @@ class PageTests(unittest.TestCase):
         self.assertIn("<b>13</b><span>spare copies</span>", page)
         self.assertIn("<b>£30.84</b><span>worth in all</span>", page)
         self.assertIn('<option value="Abyss Eye (Japanese)">', page)
+        self.assertIn('<a class="home" href="index.html">', page)
+        self.assertIn('<a href="spares.html" aria-current="page">Spares</a>', page)
         self.assertIn('<a href="missing_cards.html">Missing cards</a>', page)
         self.assertIn("from 24 Nov, 23:34", page)
 

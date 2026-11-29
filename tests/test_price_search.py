@@ -630,7 +630,7 @@ class HtmlOnlyTests(unittest.TestCase):
     @staticmethod
     def page(path):
         with open(path, encoding="utf-8") as f:
-            return "".join(line for line in f if not line.startswith("<p>Generated "))
+            return "".join(line for line in f if not line.startswith('<p class="sub">'))
 
     def test_redraws_the_same_table_from_the_csvs_without_searching(self):
         with tempfile.TemporaryDirectory() as d:

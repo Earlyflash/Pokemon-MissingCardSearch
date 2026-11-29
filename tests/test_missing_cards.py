@@ -582,12 +582,12 @@ class MainTests(unittest.TestCase):
         self.assertNotIn('id="spares"', page)
         self.assertEqual([r["Base Set"] for r in self.spares], ["", ""])
         # The spares page lists both, linking back to the overview.
-        self.assertIn('<a href="missing.html">Missing cards</a>', self.spares_page)
+        self.assertIn('<nav class="site-nav"', self.spares_page)
         self.assertEqual(self.spares_page.count("<tr class="), 2)
         self.assertEqual(self.spares[1]["Picture"],
                          "https://images.scrydex.com/pokemon/m2a_ja-1/medium")
-        # No spares, no link.
-        self.assertNotIn('href="spares.html"', self.html_page())
+        # No spares, no spares tile (the bar still links every page).
+        self.assertNotIn("spares →", self.html_page())
         self.assertEqual(self.spares, [])
 
     def test_spares_min_price_flag(self):
