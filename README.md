@@ -141,9 +141,11 @@ to see that set's missing cards below its series, one set per language at a
 time.
 
 Missing cards listed in `ordered.txt` (any print of them; see
-[Cards on order](#cards-on-order-orderedtxt)) are marked with a blue "Ordered" badge,
-which names the shop each was ordered from when you hover over it, and each
-tile says how many of its missing cards are on order.
+[Cards on order](#cards-on-order-orderedtxt)) are marked with an orange "Ordered" badge,
+which names the shop each was ordered from when you hover over it. Each
+tile has an orange "ordered" bubble next to its "missing" one, saying how
+many of its missing cards are on order, and the header has a "cards
+ordered" box whenever any are.
 
 With card pictures on, each missing card's picture has a small
 rarity badge in its bottom-left corner. English cards show the symbol

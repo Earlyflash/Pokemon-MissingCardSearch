@@ -603,12 +603,15 @@ class MainTests(unittest.TestCase):
         self.assertIn('title="Ordered from Cardmarket"', page)
         self.assertIn('title="Ordered"', page)
         self.assertEqual(page.count('<li class="card ordered"'), 2)
-        self.assertIn("me01 · 2/3 owned · 1 ordered", page)
+        self.assertIn('<span class="chip ord">1 ordered</span>', page)
+        self.assertIn('<div class="stat ordered"><b>2</b><span>cards ordered</span></div>', page)
         self.assertIn('<span class="ord">Ordered</span>', page)
         # Without an ordered.txt, nothing is marked.
         with tempfile.TemporaryDirectory() as d:
             page = self.html_page("--ordered", os.path.join(d, "ordered.txt"))
         self.assertNotIn("card ordered", page)
+        self.assertNotIn("chip ord", page)
+        self.assertNotIn("stat ordered", page)
         self.assertNotIn('class="ord"', page)
 
     def test_html_has_prices_from_the_last_search(self):

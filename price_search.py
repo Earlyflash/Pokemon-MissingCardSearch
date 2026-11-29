@@ -456,11 +456,11 @@ CURRENCY_SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$", "JPY": "¥"}
 HTML_STYLE = """
 :root { --bg: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #d9d9de; --head: #f2f2f5;
         --set: #e6ecf5; --best: #d4f5dc; --best-fg: #0b5d1e; --link: #0a58ca;
-        --over: #b3261e; --under: #0b6b2e; --ordered: #fff3c4; --ordered-fg: #7a5200; }
+        --over: #b3261e; --under: #0b6b2e; --ordered: #ffe8d4; --ordered-fg: #b35a0f; }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #151517; --fg: #ececf0; --muted: #9a9aa2; --line: #34343a; --head: #202024;
           --set: #1f2a3a; --best: #174a26; --best-fg: #b8f0c6; --link: #7fb2ff;
-          --over: #ff8a80; --under: #7ee2a0; --ordered: #3d3212; --ordered-fg: #ffd978; }
+          --over: #ff8a80; --under: #7ee2a0; --ordered: #3d2612; --ordered-fg: #f5a050; }
 }
 body { margin: 0; background: var(--bg); color: var(--fg);
        font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }

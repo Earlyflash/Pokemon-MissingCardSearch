@@ -788,7 +788,7 @@ HTML_STYLE = """
   --track: #ebe9e3; --shadow: 0 1px 2px rgba(20, 20, 30, .06), 0 4px 14px rgba(20, 20, 30, .06);
   --lift: 0 2px 4px rgba(20, 20, 30, .08), 0 12px 28px rgba(20, 20, 30, .12);
   --t0: #d1495b; --t1: #df7a22; --t2: #c79a00; --t3: #6a9f1e; --t4: #1f9d63; --t5: #7c5cff;
-  --gem: #1a7fd4;
+  --ord: #d9741a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -796,7 +796,7 @@ HTML_STYLE = """
     --track: #2a2a2f; --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 14px rgba(0, 0, 0, .25);
     --lift: 0 2px 4px rgba(0, 0, 0, .5), 0 14px 30px rgba(0, 0, 0, .45);
     --t0: #f07a8a; --t1: #f5a050; --t2: #e8c547; --t3: #9fd04a; --t4: #3fcf8e; --t5: #a58bff;
-    --gem: #5cb3ff;
+    --ord: #f5a050;
   }
 }
 .t0 { --tier: var(--t0); } .t1 { --tier: var(--t1); } .t2 { --tier: var(--t2); }
@@ -815,6 +815,7 @@ h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
 .stat b { display: block; font-size: 24px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--muted); font-size: 13px; }
 .stat.overall b { color: var(--tier); }
+.stat.ordered b { color: var(--ord); }
 .controls { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; margin-bottom: 8px;
             padding: 10px 14px; background: var(--panel); border-radius: 14px; box-shadow: var(--shadow); }
 .switch { display: inline-flex; gap: 10px; align-items: center; cursor: pointer; user-select: none; }
@@ -851,17 +852,20 @@ button.tile:hover { transform: translateY(-2px); box-shadow: var(--lift); }
 button.tile:focus-visible { outline: 2px solid var(--tier); outline-offset: 2px; }
 .tile[aria-expanded="true"] { border-color: var(--tier);
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--tier) 30%, transparent), var(--lift); }
-.ring { position: relative; width: 76px; height: 76px; grid-row: span 3; }
+.ring { position: relative; width: 68px; height: 68px; grid-row: span 3; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; }
 .ring circle { fill: none; stroke-width: 7; }
 .ring .bg { stroke: var(--track); }
 .ring .fg { stroke: var(--tier); stroke-linecap: round; }
 .ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-          font-size: 21px;
+          font-size: 19px;
           letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .ring b small { font-size: 12px; font-weight: 600; margin-left: 1px; }
 .tname { font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; align-self: end; }
 .meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; justify-self: start; align-self: start; }
+.chips .chip { padding: 2px 7px; font-size: 11.5px; }
+.chip.ord { color: var(--ord); background: color-mix(in srgb, var(--ord) 14%, transparent); }
 .chip { justify-self: start; align-self: start; font-size: 12px; font-weight: 600; padding: 2px 9px;
         border-radius: 999px; color: var(--tier); background: color-mix(in srgb, var(--tier) 14%, transparent); }
 .hint { color: var(--muted); font-size: 14px; margin: 14px 2px 0; }
@@ -888,18 +892,18 @@ section.has-open .hint { display: none; }
 .card .num { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.6em; font-size: 13px; }
 .card .en { color: var(--muted); }
 .gem { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 6px;
-       padding: 2px 9px 2px 8px; border-radius: 999px; background: var(--gem); color: var(--bg);
+       padding: 2px 9px 2px 8px; border-radius: 999px; background: var(--ord); color: var(--bg);
        font-size: 12px; font-weight: 700; letter-spacing: .02em; line-height: 1.4; cursor: help;
-       box-shadow: 0 0 0 3px color-mix(in srgb, var(--gem) 22%, transparent); }
+       box-shadow: 0 0 0 3px color-mix(in srgb, var(--ord) 22%, transparent); }
 .gem::before { content: ""; width: 8px; height: 8px; border-radius: 2px; transform: rotate(45deg);
                background: var(--bg); }
-.card.ordered .cname { color: var(--gem); font-weight: 650; }
+.card.ordered .cname { color: var(--ord); font-weight: 650; }
 .legend .ord::before { width: 8px; height: 8px; margin: 0 1px; border-radius: 2px; transform: rotate(45deg);
-                       background: var(--gem); }
+                       background: var(--ord); }
 .pics .card { position: relative; }
 .pics .card .gem { position: absolute; top: 8px; right: 8px; font-size: 13px; padding: 3px 10px 3px 9px;
                    box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0, 0, 0, .45); }
-.pics .card.ordered a.pic { outline: 3px solid var(--gem); outline-offset: -1px; }
+.pics .card.ordered a.pic { outline: 3px solid var(--ord); outline-offset: -1px; }
 .card a.pic { display: none; }
 .pics .cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 16px; }
 .pics .card { flex-direction: column; gap: 1px; font-size: 13px; padding: 0; }
@@ -1081,10 +1085,11 @@ def _set_tile(r, panel_id, ordered=None):
     e = html.escape
     pct, missing = completion(r), len(r["missing"])
     on_order = sum(_ordered_from(c, ordered or {}) is not None for c in r["missing"])
+    ord_chip = f'<span class="chip ord">{on_order} ordered</span>' if on_order else ""
     inner = (f'{_ring(pct)}<span class="tname">{e(r["set_name"])}</span>'
-             f'<span class="meta">{e(r["set_id"])} · {r["owned_count"]}/{r["total"]} owned'
-             f'{f" · {on_order} ordered" if on_order else ""}</span>'
-             f'<span class="chip">{f"{missing} missing" if missing else "Complete"}</span>')
+             f'<span class="meta">{e(r["set_id"])} · {r["owned_count"]}/{r["total"]} owned</span>'
+             f'<span class="chips"><span class="chip">{f"{missing} missing" if missing else "Complete"}</span>'
+             f'{ord_chip}</span>')
     data = (f'data-name="{e(r["set_name"].lower())}" data-code="{e(r["set_id"])}" '
             f'data-pct="{pct:.2f}" '
             f'data-missing="{missing}"')
@@ -1173,10 +1178,15 @@ def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10
     missing_tiles = [(sum(len(r["missing"]) for r in sets), f"{language} cards missing", "")
                      for language, sets in language_order] if len(languages) > 1 else [
         (missing, "cards missing", "")]
+    # Missing cards on order, as the set tiles count them, if there are any.
+    on_order = sum(_ordered_from(c, ordered or {}) is not None
+                   for r in shown for c in r["missing"])
+    ordered_tiles = [(on_order, "cards ordered", " ordered")] if on_order else []
     stats = "".join(f'<div class="stat{cls}"><b>{v}</b><span>{e(label)}</span></div>'
                     for v, label, cls in (
         (f"{int(overall)}%" if total else "–", "complete overall", f" overall {_tier(overall)}"),
-        *missing_tiles, (len(shown), "sets", ""), (f"{owned}/{total}", "cards owned", "")))
+        *missing_tiles, *ordered_tiles, (len(shown), "sets", ""),
+        (f"{owned}/{total}", "cards owned", "")))
     spare_sets = [r for r in [*results, *below] if r.get("spares")]
     if spare_sets:
         copies = sum(c["spares"] for r in spare_sets for c in r["spares"])
