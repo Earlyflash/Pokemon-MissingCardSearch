@@ -593,7 +593,7 @@ def write_spares_html(spares, prices, path, min_price=1):
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>{e(site_nav.page_title("Spares"))}</title>'
         f'<style>{STYLE}{BADGE_CSS}{site_nav.NAV_CSS}</style></head>'
-        f'<body class="pics" data-cur="{e(sym)}"><main>{site_nav.nav_html(PAGE_NAME)}'
+        f'<body class="pics" data-cur="{e(sym)}">{site_nav.nav_html(PAGE_NAME)}<main>'
         '<header class="top"><div class="intro"><h1>Spares</h1>'
         f'<p class="sub">Cards owned more than once, priced at PulseAPI\'s UK market price for a '
         f'near-mint copy{e(asof)} · updated {datetime.datetime.now():%d %b %Y, %H:%M}</p></div>'

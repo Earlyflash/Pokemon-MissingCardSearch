@@ -1159,8 +1159,8 @@ def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>{html.escape(site_nav.page_title("Missing cards"))}</title>'
-        f'<style>{HTML_STYLE}{BADGE_CSS}{site_nav.NAV_CSS}</style></head><body><main>'
-        + site_nav.nav_html("missing_cards.html"),
+        f'<style>{HTML_STYLE}{BADGE_CSS}{site_nav.NAV_CSS}</style></head><body>'
+        + site_nav.nav_html("missing_cards.html") + '<main>',
         '<header class="top"><div class="intro"><h1>Missing cards</h1>'
         f'<p class="sub">Sets under {hide_below:g}% complete are left out · updated '
         f'{datetime.datetime.now():%d %b %Y, %H:%M}<span id="prices-asof"></span></p></div>'

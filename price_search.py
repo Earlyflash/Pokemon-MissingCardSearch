@@ -462,8 +462,11 @@ HTML_STYLE = """
           --set: #1f2a3a; --best: #174a26; --best-fg: #b8f0c6; --link: #7fb2ff;
           --over: #ff8a80; --under: #7ee2a0; --ordered: #3d3212; --ordered-fg: #ffd978; }
 }
-body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg);
+body { margin: 0; background: var(--bg); color: var(--fg);
        font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.page { padding: 28px 16px 16px; }
+.page .col { max-width: 1148px; margin: 0 auto; }  /* the header bar's column; the table stays full width */
+@media (max-width: 640px) { .page { padding: 20px 16px 16px; } }
 h1 { font-size: 20px; margin: 0 0 4px; }
 p { margin: 4px 0; color: var(--muted); }
 label { display: inline-block; margin: 8px 16px 12px 0; }
@@ -675,6 +678,8 @@ def write_html(groups, listing_ranked, guide_ranked, plugins, currency, path, or
 </head>
 <body>
 {site_nav.nav_html("price_table.html")}
+<div class="page">
+<div class="col">
 <header class="top"><div class="intro"><h1>Prices</h1>
 <p class="sub">Every shop listing found for the missing cards · updated {datetime.datetime.now():%d %b %Y, %H:%M}</p></div>
 <div class="stats"><div class="stat"><b>{grand_found}/{grand_cards}</b><span>missing cards for sale</span></div><div class="stat"><b>{esc(_money(grand_total, currency))}</b><span>cheapest of each, before shipping</span></div>{ordered_stat}</div></header>
@@ -687,11 +692,13 @@ highlighted; click a price to open the listing.{ordered_note}{over_note}{guide_n
 <option value="missing">Fewest cards missing</option>
 <option value="cost" title="Sets with cards nobody has for sale come last">Cheapest to complete</option>
 </select></label>
+</div>
 <table>
 <thead><tr><th class="{sticky[0]}">#</th><th class="{sticky[1]}">Card</th>{head}</tr></thead>
 {chr(10).join(body)}
 <tfoot><tr><th colspan="2" class="{sticky[0]}">Total per shop<small>cheapest copy of each card it has</small></th>{foot}</tr></tfoot>
 </table>
+</div>
 <script>
 document.getElementById("only").addEventListener("change", function (e) {{
   document.body.classList.toggle("for-sale-only", e.target.checked);

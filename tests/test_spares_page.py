@@ -68,9 +68,9 @@ class PageTests(unittest.TestCase):
         self.assertIn("<b>13</b><span>spare copies</span>", page)
         self.assertIn("<b>£30.84</b><span>worth in all</span>", page)
         self.assertIn('<option value="Abyss Eye (Japanese)">', page)
-        self.assertIn('<a class="home" href="index.html">', page)
-        self.assertIn('<a href="spares.html" aria-current="page">Spares</a>', page)
-        self.assertIn('<a href="missing_cards.html">Missing cards</a>', page)
+        self.assertIn('<a class="home" href="index.html" title="Home">', page)
+        self.assertIn('<a href="spares.html" title="Spares" aria-current="page">', page)
+        self.assertIn('<a href="missing_cards.html" title="Missing cards">', page)
         self.assertIn("from 24 Nov, 23:34", page)
 
     def test_rarity_badge_by_the_name(self):
