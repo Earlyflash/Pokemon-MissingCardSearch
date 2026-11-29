@@ -13,25 +13,41 @@
 # short "not modified" reply rather than a download. With
 # CLOUDFLARE_API_TOKEN in the environment or the data folder's .env, the
 # pages are then uploaded to Cloudflare Pages by publish.sh. The log keeps
-# its last LOG_LINES (default 20000) lines.
+# its last LOG_LINES (default 20000) lines. Anything that fails, and a
+# RareCandy login that needs redoing, is noted in nightly_problems.txt and
+# emailed to you at the end by alert_email.sh.
 DATA_DIR="${POKEMON_DATA_DIR:-$HOME/PokemonData}"
 mkdir -p "$DATA_DIR" || exit 1
 cd "$(dirname "$0")" || exit 1
 LOG="$DATA_DIR/nightly_search.log"
+PROBLEMS="$DATA_DIR/nightly_problems.txt"
+problem() { echo "$(date '+%Y-%m-%d %H:%M') nightly_search: $*" >> "$PROBLEMS"; }
 if [ -f "$LOG" ]; then
     tail -n "${LOG_LINES:-20000}" "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 fi
 [ -z "$NIGHTLY_UPDATED" ] && echo "=== $(date '+%Y-%m-%d %H:%M') nightly search" >> "$LOG"
 if [ -z "$NIGHTLY_NO_UPDATE$NIGHTLY_UPDATED" ]; then
     # sh reads this file as it goes, so carry on in the updated copy, not this one.
-    sh ./update.sh >> "$LOG" 2>&1
+    sh ./update.sh >> "$LOG" 2>&1 || problem "update.sh couldn't pull the latest code (ran the code already there)."
     NIGHTLY_UPDATED=1 exec sh "./$(basename "$0")" "$@"
 fi
 if [ -n "$RARECANDY_PROFILE" ]; then
-    python3 missing_cards.py --profile "$RARECANDY_PROFILE" >> "$LOG" 2>&1
+    EXPORT_OUT="$(mktemp)" || exit 1
+    python3 missing_cards.py --profile "$RARECANDY_PROFILE" > "$EXPORT_OUT" 2>&1
+    status=$?
+    cat "$EXPORT_OUT" >> "$LOG"
+    # missing_cards.py carries on without the MEGA Dream ex finishes when
+    # the RareCandy login has expired; both of its messages for that say
+    # "--headful".
+    if grep -q '^\[export\].*--headful' "$EXPORT_OUT"; then
+        problem "RareCandy login needed (or the MEGA Dream ex part of the export broke): it ran without the finishes. Run missing_cards.py with --headful to sign in again."
+    fi
+    [ "$status" -eq 0 ] || problem "missing_cards.py --profile $RARECANDY_PROFILE failed (exit $status), so missing_cards.csv wasn't updated."
+    rm -f "$EXPORT_OUT"
 fi
-./arrived_emails.sh >> "$LOG" 2>&1
-python3 price_search.py --cache-ttl 0 >> "$LOG" 2>&1
+./arrived_emails.sh >> "$LOG" 2>&1 || problem "arrived_emails.sh failed (exit $?)."
+python3 price_search.py --cache-ttl 0 >> "$LOG" 2>&1 || problem "price_search.py failed (exit $?)."
 if [ -n "$CLOUDFLARE_API_TOKEN" ] || grep -q '^CLOUDFLARE_API_TOKEN=' "$DATA_DIR/.env" 2>/dev/null; then
-    ./publish.sh >> "$LOG" 2>&1
+    ./publish.sh >> "$LOG" 2>&1 || problem "publish.sh failed (exit $?), so the pages online weren't updated."
 fi
+./alert_email.sh >> "$LOG" 2>&1

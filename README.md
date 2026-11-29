@@ -433,6 +433,18 @@ RARECANDY_PROFILE=Earlyflash
 0 3 * * * /path/to/Pokemon-MissingCardSearch/nightly_orders.sh; /path/to/Pokemon-MissingCardSearch/nightly_search.sh
 ```
 
+If something goes wrong overnight, you get an email rather than a silent
+failure. That covers a step that fails (the code update, the RareCandy
+export, the order or arrived emails, the price search or the upload), and
+also a RareCandy login that has expired, so the export ran without the MEGA
+Dream ex finishes. Each problem is added to `nightly_problems.txt` in
+`~/PokemonData`. At the end of the run, `alert_email.sh` emails the list with
+the end of the log and the command to sign in again, using Claude Code and
+your Microsoft 365 email like the deals email. Once the email has gone, the
+file is cleared. If it can't be sent, the problems are kept and go out after
+the next run. It goes to `ALERT_EMAIL_TO`, or else `DEALS_EMAIL_TO`, or else
+your own address.
+
 On a headless Linux box without Puppeteer's own Chrome, install your
 distribution's Chromium, run `npm install` with `PUPPETEER_SKIP_DOWNLOAD=1`, and
 add `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium` to the crontab. In a

@@ -20,13 +20,16 @@ EMAIL_TOOLS="${ORDER_EMAIL_TOOLS:-mcp__claude_ai_Microsoft_365__outlook_email_se
 # A leading "//" makes a permission path absolute.
 DATA_RULE="/$(pwd -P)"
 LOG="$DATA_DIR/nightly_orders.log"
+# Problems are emailed by nightly_search.sh (alert_email.sh) after it runs.
+PROBLEMS="$DATA_DIR/nightly_problems.txt"
+problem() { echo "$(date '+%Y-%m-%d %H:%M') nightly_orders: $*" >> "$PROBLEMS"; }
 if [ -f "$LOG" ]; then
     tail -n "${LOG_LINES:-5000}" "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 fi
 [ -z "$NIGHTLY_UPDATED" ] && echo "=== $(date '+%Y-%m-%d %H:%M') order emails" >> "$LOG"
 if [ -z "$NIGHTLY_NO_UPDATE$NIGHTLY_UPDATED" ]; then
     # sh reads this file as it goes, so carry on in the updated copy, not this one.
-    sh "$REPO/update.sh" >> "$LOG" 2>&1
+    sh "$REPO/update.sh" >> "$LOG" 2>&1 || problem "update.sh couldn't pull the latest code (ran the code already there)."
     NIGHTLY_UPDATED=1 exec sh "$REPO/$(basename "$0")" "$@"
 fi
 {
@@ -37,6 +40,7 @@ fi
         "WebFetch(domain:api.tcgdex.net)"
     status=$?
     [ "$status" -eq 124 ] && echo "Stopped after ${ORDER_EMAIL_TIMEOUT:-20m}."
+    [ "$status" -eq 0 ] || problem "reading order emails with Claude failed (exit $status$([ "$status" -eq 124 ] && echo ", timed out")); see nightly_orders.log."
     # Keep it in order date, shop and order number order, new orders included.
     python3 "$REPO/ordered.py" sort "$DATA_DIR/ordered.txt"
 } >> "$LOG" 2>&1
