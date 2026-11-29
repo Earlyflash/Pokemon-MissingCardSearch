@@ -44,6 +44,8 @@ DEFAULT_ORDERED = data_path("ordered.txt")
 DEFAULT_SESSION = data_path(".rarecandy-session.json")
 # English names already found, so each card is only looked up once.
 DEFAULT_NAMES_CACHE = data_path(".english_names.json")
+# Rarities already found, likewise.
+DEFAULT_RARITIES_CACHE = data_path(".rarities.json")
 
 if not os.path.isfile(os.path.join(BINDER_TOOL_DIR, "binder_cover.py")):
     sys.exit("vendor/pokemon-binder-cover-tool is empty -- run "
@@ -66,6 +68,7 @@ from binder_cover import TCGDEX_BASE, TCGDEX_LANGS  # noqa: E402
 from marketplaces.base import FINISH_NORMAL, FINISHES, finish_key  # noqa: E402
 from marketplaces.cardmarket import card_variants, product_id  # noqa: E402
 from card_prices import SPARE_PRICES_NAME, prices_block, prices_for, read_spare_prices  # noqa: E402
+from rarity import BADGE_CSS, rarity_badge  # noqa: E402
 from spares_page import write_spares_html  # noqa: E402
 from ordered import card_key, default_arrived_path, prune_arrived, read_ordered_shops  # noqa: E402
 
@@ -89,7 +92,7 @@ OUT_COLUMNS = ["Set Name", "TCGdex Set", "Language", "Card Number", "Card Name",
 PRINTS_NAME = "missing_prints.csv"
 SPARES_NAME = "spares.csv"
 SPARES_COLUMNS = [*OUT_COLUMNS, "Finish", "Spares", "Purchase Price", "Base Set", "Picture",
-                  "Large Picture"]
+                  "Large Picture", "Rarity"]
 SPARES_HTML_NAME = "spares.html"
 HTML_NAME = "missing_cards.html"
 
@@ -406,6 +409,58 @@ def add_english_names(results, cache_path=None, spares_only=()):
         os.replace(tmp, cache_path)
 
 
+# ------------------------------------------------------------ rarities --
+
+def add_rarities(results, cache_path=None, spares_only=()):
+    """Set c["rarity"] on every missing card and spare in `results`, and on
+    just the spares of those in `spares_only`: TCGdex's name for it
+    ("Common", "Special illustration rare", ...), or None where TCGdex
+    hasn't given the card one (common in Japanese sets). TCGdex's set
+    listing doesn't carry rarity, so it's one request per card, run
+    concurrently. Rarities found are kept in `cache_path` (JSON,
+    {"<lang>/<card id>": rarity}) like English names (see add_english_names),
+    so only new cards, and ones TCGdex had no rarity for, are looked up."""
+    cache = _read_names_cache(cache_path) if cache_path else {}
+    todo, cards = [], {}
+    seen = [(r, c) for r in results for c in [*r["missing"], *r.get("spares", ())]]
+    seen += [(r, c) for r in spares_only for c in r.get("spares", ())]
+    for r, c in seen:
+        key = (r["tcgdex_lang"], c.get("id"))
+        c["rarity"] = cache.get("/".join(key))
+        if c["rarity"] or not c.get("id"):
+            continue
+        if key not in cards:
+            todo.append(key)
+        cards.setdefault(key, []).append(c)
+    if not todo:
+        return
+
+    print(f"\n[rarity] Looking up the rarity of {len(todo)} card(s) on TCGdex...")
+
+    def lookup(key):
+        detail = binder_cover._fetch_json(f"{TCGDEX_BASE}/{key[0]}/cards/{key[1]}")
+        rarity = (detail or {}).get("rarity")
+        # TCGdex sometimes says "None" for a card it hasn't given a rarity.
+        return key, rarity if rarity and rarity.lower() != "none" else None
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+        for key, rarity in pool.map(lookup, todo):
+            for c in cards[key]:
+                c["rarity"] = rarity
+            if rarity:
+                cache["/".join(key)] = rarity
+    found = sum(1 for key in todo if cards[key][0]["rarity"])
+    if found < len(todo):
+        print(f"[rarity] Found {found}/{len(todo)}; TCGdex has no rarity for the rest yet, "
+              "so they'll be tried again next run.")
+    if cache_path and found:
+        ensure_parent(cache_path)
+        tmp = f"{cache_path}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, indent=0, sort_keys=True)
+        os.replace(tmp, cache_path)
+
+
 # ------------------------------------------------------------- diffing --
 
 def _sort_key(number):
@@ -633,7 +688,8 @@ def write_spares_csv(results, path):
     same way, plus the finish (when the export gives it), how many copies
     are spare, the export's purchase price and whether the card is in the
     set's base (numbered within its printed count) rather than a secret
-    rare, and its pictures (see card_images). Every spare is listed: the
+    rare, its pictures (see card_images) and its rarity (see add_rarities;
+    blank if not known). Every spare is listed: the
     overview leaves out base cards that aren't worth anything (see
     write_html). Returns the copies written."""
     copies = 0
@@ -646,15 +702,16 @@ def write_spares_csv(results, path):
                             c.get("localId", ""), c.get("name", ""), c.get("id", ""),
                             c.get("name_en") or "", c.get("finish_name") or "",
                             c["spares"], c.get("paid") or "", "yes" if c.get("base") else "",
-                            *(url or "" for url in card_images(r, c))])
+                            *(url or "" for url in card_images(r, c)), c.get("rarity") or ""])
                 copies += c["spares"]
     return copies
 
 
 def write_json(results, unmatched, path, below=(), min_complete=0):
     """Machine-readable version of the report, grouped by set, for downstream
-    tools (e.g. marketplace search). Rarity and finish aren't known here --
-    TCGdex's bulk set listing doesn't carry them -- so they're always null."""
+    tools (e.g. marketplace search). Rarity is TCGdex's (see add_rarities),
+    null where it isn't known or wasn't looked up; finish isn't known here,
+    so it's always null."""
     sets = []
     for r in results:
         sets.append({
@@ -674,7 +731,7 @@ def write_json(results, unmatched, path, below=(), min_complete=0):
                 "name_en": c.get("name_en"),
                 "language": r["language"],
                 "tcgdex_lang": r["tcgdex_lang"],
-                "rarity": None,
+                "rarity": c.get("rarity"),
                 "finish": None,
             } for c in r["missing"]],
         })
@@ -832,6 +889,9 @@ section.has-open .hint { display: none; }
 .pics .card a.pic:hover { transform: translateY(-3px) scale(1.02); box-shadow: var(--lift); }
 .pics .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pics .card img.broken { display: none; }
+.pics .card a.pic { position: relative; }
+.pics .card .rarity { position: absolute; left: 6px; bottom: 6px;
+                      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85), 0 1px 4px rgba(0, 0, 0, .4); }
 .pics .card .cname { font-weight: 600; }
 .card { flex-wrap: wrap; }
 .px { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 12px; margin: -3px 0 3px 55px;
@@ -1098,9 +1158,12 @@ def _set_panel(r, panel_id, ordered=None):
     for c in r["missing"]:
         name, name_en = c.get("name") or "", c.get("name_en")
         small, large = card_images(r, c)
+        badge = rarity_badge(c.get("rarity"), r["tcgdex_lang"], r["set_id"],
+                              c.get("localId") or "")
         pic = (f'<a class="pic" href="{e(large)}" target="_blank" rel="noopener">'
                f'<img data-src="{e(small)}" alt="" loading="lazy" '
-               f'onerror="this.className=\'broken\'"></a>' if small else '<a class="pic"></a>')
+               f'onerror="this.className=\'broken\'">{badge}</a>' if small
+               else f'<a class="pic">{badge}</a>')
         en = f'<span class="en">{e(name_en)}</span>' if name_en and name_en != name else ""
         shops = _ordered_from(c, ordered or {})
         cls, gem = "card", ""
@@ -1136,9 +1199,11 @@ def _spare_card(r, c):
     e = html.escape
     name, name_en = c.get("name") or "", c.get("name_en")
     small, large = card_images(r, c)
+    badge = rarity_badge(c.get("rarity"), r["tcgdex_lang"], r["set_id"], c.get("localId") or "")
     pic = (f'<a class="pic" href="{e(large)}" target="_blank" rel="noopener">'
            f'<img data-src="{e(small)}" alt="" loading="lazy" '
-           f'onerror="this.className=\'broken\'"></a>' if small else '<a class="pic"></a>')
+           f'onerror="this.className=\'broken\'">{badge}</a>' if small
+           else f'<a class="pic">{badge}</a>')
     en = f'<span class="en">{e(name_en)}</span>' if name_en and name_en != name else ""
     finish = f'<span class="en">{e(c["finish_name"])}</span>' if c.get("finish_name") else ""
     # The export doesn't say which currency its purchase prices are in.
@@ -1244,7 +1309,7 @@ def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10
     parts = [
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>Missing Cards</title><style>{HTML_STYLE}</style></head><body><main>',
+        f'<title>Missing Cards</title><style>{HTML_STYLE}{BADGE_CSS}</style></head><body><main>',
         '<header class="top"><div class="intro"><h1>Missing cards</h1>'
         f'<p class="sub">Sets under {hide_below:g}% complete are left out · updated '
         f'{datetime.datetime.now():%d %b %Y, %H:%M}<span id="prices-asof"></span></p></div>'
@@ -1337,6 +1402,9 @@ def build_arg_parser():
     p.add_argument("--no-english-names", dest="english_names", action="store_false",
                    help="Skip looking up English names for non-English cards (saves "
                         "Cardmarket's ~14 MB product list and one TCGdex request per card).")
+    p.add_argument("--no-rarities", dest="rarities", action="store_false",
+                   help="Skip looking up each missing card's rarity for the set overview's "
+                        "card pictures (one TCGdex request per card not looked up before).")
     p.add_argument("--json", metavar="FILE",
                    help="Also write the missing cards as JSON, grouped by set.")
     p.add_argument("--ordered", default=DEFAULT_ORDERED, metavar="FILE",
@@ -1388,6 +1456,11 @@ def main(argv=None):
     if args.english_names:
         add_english_names(results, DEFAULT_NAMES_CACHE,
                           spares_only=[r for r in below if r.get("spares")])
+    if args.rarities:
+        # Every set the overview shows, which goes further than --min-complete.
+        shown = [r for r in below if completion(r) >= args.html_min_complete]
+        add_rarities([*results, *shown], DEFAULT_RARITIES_CACHE,
+                     spares_only=[r for r in below if r.get("spares") and r not in shown])
     print_report(results, unmatched, below, args.min_complete)
     ensure_parent(args.out)
     write_csv(results, args.out)

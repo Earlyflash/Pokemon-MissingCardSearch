@@ -70,6 +70,15 @@ class PageTests(unittest.TestCase):
         self.assertIn('<a href="missing_cards.html">Missing cards</a>', page)
         self.assertIn("from 24 Nov, 23:34", page)
 
+    def test_rarity_badge_by_the_name(self):
+        _, page = self.page([{**spare("M5-115", "115", 1, "モルペコex", base=""),
+                              "Rarity": "Special illustration rare"},
+                             spare("M5-030", "030", 3)])
+        # Japanese, so the code the card prints; no rarity, no badge.
+        self.assertIn('モルペコex</span><span class="rarity r-sar" '
+                      'title="Special illustration rare">SAR</span>', page)
+        self.assertEqual(page.count('<span class="rarity '), 1)
+
     def test_min_price_sets_what_counts_as_bulk(self):
         _, page = self.page([spare("M5-049", "049", 9)], min_price=2)
         self.assertIn('<tr class="bulk"', page)

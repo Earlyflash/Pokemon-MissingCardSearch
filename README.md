@@ -145,6 +145,24 @@ Missing cards listed in `ordered.txt` (any print of them; see
 which names the shop each was ordered from when you hover over it, and each
 tile says how many of its missing cards are on order.
 
+With card pictures on, each card's picture, missing or spare, has a small
+rarity badge in its bottom-left corner. English cards show the symbol
+printed on them where there's a well-known one (● common, ◆ uncommon,
+★ rare, ★★ double rare, ...), Japanese cards the letter code they print
+(C, U, R, RR, AR, SR, SAR, UR, MUR, R/RGB, ...), and anything else a short
+code (ACE, PR, CSR, ...). Each rarity has its own colour, climbing from
+grey through silver and bronze to gold for SAR and a deeper gold for UR and
+MUR, with a rainbow for M6a's RGB rares. Hover over a badge for the
+rarity's full name. The spares page shows the same badge next to each
+card's name, and `spares.csv` has a Rarity column. The colours are in
+`rarity.py`.
+
+Rarities come from TCGdex, one request per card, for every set the page
+shows (not just those over `--min-complete`) and every spare. They're kept
+in `~/PokemonData/.rarities.json` so each card is only looked up once.
+Cards TCGdex has no rarity for yet (many Japanese ones) have no badge and
+are tried again next run. `--no-rarities` skips this.
+
 Under each missing card is a short line of prices from the last
 [price search](#pricing-the-missing-cards), handy for pricing a card
 quickly at a card show: **Pulse** (PulseAPI's UK market price; greyed out with a * when PulseAPI
@@ -242,8 +260,9 @@ match, for other tools to consume:
 }
 ```
 
-`rarity` and `finish` are always `null` for now: TCGdex's set listing doesn't
-include them, and fetching rarity costs one request per card.
+`rarity` is TCGdex's name for the card's rarity (see
+[The set overview](#the-set-overview-missing_cardshtml)), or `null` where it
+has none or `--no-rarities` was given. `finish` is always `null` for now.
 
 ### Flags
 
@@ -264,6 +283,7 @@ include them, and fetching rarity costs one request per card.
 | `--spares-min-price AMOUNT` | On the set overview, only count spares from a set's base (not its secret rares) whose Pulse price is more than this (default `1`). |
 | `--json FILE` | Also write the missing cards as JSON, grouped by set (see below). |
 | `--no-english-names` | Don't look up English names for non-English cards. |
+| `--no-rarities` | Don't look up missing cards' rarities for the set overview's rarity icons. |
 | `--ordered FILE` | Cards on order (default `ordered.txt` in `~/PokemonData`, if it exists). Any now in the collection are moved out to `--arrived`; see [Cards on order](#cards-on-order-orderedtxt). |
 | `--arrived FILE` | Where arrived cards go (default `ordered_arrived.txt` next to `--ordered`). |
 | `--keep-ordered` | Leave `ordered.txt` alone this run. |

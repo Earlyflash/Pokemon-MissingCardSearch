@@ -31,6 +31,7 @@ from decimal import Decimal, InvalidOperation
 from card_prices import SPARE_PRICES_NAME, read_spare_prices
 from data_dir import data_path, ensure_parent
 from marketplaces.base import FINISH_NORMAL, finish_key
+from rarity import BADGE_CSS, rarity_badge
 
 SPARES_NAME = "spares.csv"
 PAGE_NAME = "spares.html"
@@ -159,6 +160,7 @@ body:not(.pics) .pic { display: none; }
        font-weight: 700; vertical-align: 1px; white-space: nowrap; }
 .tag.secret { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .tag.bulk { color: var(--muted); background: var(--track); }
+td .rarity { margin-left: 6px; vertical-align: 1px; }
 .qty { font-weight: 700; }
 td.each a { color: var(--text); text-decoration: none; }
 td.each a:hover { text-decoration: underline; }
@@ -264,8 +266,11 @@ def write_spares_html(spares, prices, path, min_price=1, overview=None):
         pic = (f'<a href="{e(large or small)}" target="_blank" rel="noopener">'
                f'<img data-src="{e(small)}" alt="" loading="lazy" '
                f'onerror="this.className=\'broken\'"></a>' if small else "<a></a>")
-        tags = ('<span class="tag secret">Secret rare</span>' if not r["base"]
-                else '<span class="tag bulk">Bulk</span>' if r["bulk"] else "")
+        # Japanese cards' badges are the code they print (see rarity.py).
+        lang = "ja" if (r.get("Language") or "").lower() == "japanese" else "en"
+        tags = rarity_badge(r.get("Rarity"), lang, r.get("TCGdex Set") or "", number) + (
+               '<span class="tag secret">Secret rare</span>' if not r["base"]
+               else '<span class="tag bulk">Bulk</span>' if r["bulk"] else "")
         alt = " · ".join(x for x in (en if en and en != name else "", r.get("Finish") or "") if x)
         if r["each"] is not None:
             title = f'PulseAPI UK market price · {r["hover"]}' if r["hover"] else "PulseAPI UK market price"
@@ -317,7 +322,7 @@ def write_spares_html(spares, prices, path, min_price=1, overview=None):
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>Spares</title><style>{STYLE}</style></head>'
+        f'<title>Spares</title><style>{STYLE}{BADGE_CSS}</style></head>'
         f'<body class="pics" data-cur="{e(sym)}"><main>'
         '<header class="top"><div class="intro"><h1>Spares</h1>'
         f'<p class="sub">Cards owned more than once, priced at PulseAPI\'s UK market price for a '

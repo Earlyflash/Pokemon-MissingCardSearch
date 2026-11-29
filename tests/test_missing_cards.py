@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import missing_cards  # noqa: E402
+import rarity  # noqa: E402
 
 HEADER = ("Product Name,Set Name,Purchase Date,Card Number,Language,Material/Finish,"
           "Grading Company,Grade,Purchase Price,Quantity,Promo Info,Rarity,Notes\n")
@@ -49,8 +50,10 @@ def fake_fetch(url, verbose=False):
         "/en/sets/me01": ME01_EN,
         # M2a-001 deliberately has no Cardmarket product.
         "/ja/cards/M2a-001": {"id": "M2a-001", "pricing": {}},
-        "/ja/cards/M2a-002": {"id": "M2a-002", "pricing": {"cardmarket": {"idProduct": 2}}},
-        "/ja/cards/M2a-003": {"id": "M2a-003", "pricing": {"cardmarket": {"idProduct": 3}}},
+        "/ja/cards/M2a-002": {"id": "M2a-002", "pricing": {"cardmarket": {"idProduct": 2}},
+                              "rarity": "None"},
+        "/ja/cards/M2a-003": {"id": "M2a-003", "pricing": {"cardmarket": {"idProduct": 3}},
+                              "rarity": "Special illustration rare"},
         "products_singles_6.json": CARDMARKET_PRODUCTS,
     }
     for suffix, payload in routes.items():
@@ -103,6 +106,10 @@ def setUpModule():
     # Nor the real English names cache in ~/PokemonData.
     patcher = patch.object(missing_cards, "DEFAULT_NAMES_CACHE",
                            os.path.join(_PRINTS_DIR.name, "english_names.json"))
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    patcher = patch.object(missing_cards, "DEFAULT_RARITIES_CACHE",
+                           os.path.join(_PRINTS_DIR.name, "rarities.json"))
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     unittest.addModuleCleanup(_PRINTS_DIR.cleanup)
@@ -519,6 +526,15 @@ class MainTests(unittest.TestCase):
         self.assertIn('id="pics"', page)
         self.assertNotIn("<img src=", page)
 
+    def test_html_shows_each_missing_cards_rarity(self):
+        page = self.html_page()
+        # M2a-003's rarity is drawn on its picture, as the code a Japanese
+        # card prints, full name on hover; M2a-002 has none on TCGdex
+        # ("None"), so no badge.
+        self.assertIn('<span class="rarity r-sar" title="Special illustration rare">SAR</span></a>',
+                      page)
+        self.assertEqual(page.count('<span class="rarity '), 1)
+
     def test_html_hides_sets_under_the_cut_off(self):
         page = self.html_page("--html-min-complete", "50")
         # M2a (33%) is left out, and with it the Japanese section and its
@@ -723,7 +739,7 @@ class MainTests(unittest.TestCase):
         try:
             with redirect_stdout(io.StringIO()):
                 missing_cards.main(["--csv", export, "--out", out, "--min-complete", "0",
-                                    "--no-english-names"])
+                                    "--no-english-names", "--no-rarities"])
         finally:
             os.unlink(export)
             os.unlink(out)
@@ -760,6 +776,55 @@ class MainTests(unittest.TestCase):
         cards_fetched = [c.args[0].rsplit("/", 1)[1] for c in mock_fetch.call_args_list
                          if "/cards/" in c.args[0]]
         self.assertEqual(cards_fetched, ["M2a-001"])
+
+    @patch("binder_cover._fetch_json", side_effect=fake_fetch)
+    def test_rarities_found_are_cached_and_not_looked_up_again(self, mock_fetch):
+        def cards():
+            return [{"tcgdex_lang": "ja", "missing": [{"id": "M2a-002"}, {"id": "M2a-003"}]}]
+        with tempfile.TemporaryDirectory() as d:
+            cache = os.path.join(d, "rarities.json")
+            with redirect_stdout(io.StringIO()):
+                missing_cards.add_rarities(cards(), cache)
+            with open(cache, encoding="utf-8") as f:
+                self.assertEqual(json.load(f), {"ja/M2a-003": "Special illustration rare"})
+            mock_fetch.reset_mock()
+            results = cards()
+            with redirect_stdout(io.StringIO()):
+                missing_cards.add_rarities(results, cache)
+        self.assertEqual([c["rarity"] for c in results[0]["missing"]],
+                         [None, "Special illustration rare"])
+        # Only the card TCGdex had no rarity for is tried again.
+        self.assertEqual([c.args[0].rsplit("/", 1)[1] for c in mock_fetch.call_args_list],
+                         ["M2a-002"])
+
+    def test_rarity_badge(self):
+        badge = rarity.rarity_badge
+        self.assertEqual(badge(None), "")
+        self.assertEqual(badge("Common"), '<span class="rarity r-c" title="Common">●</span>')
+        self.assertIn('class="rarity r-rr"', badge("Double rare"))
+        # No symbol of its own: binder_cover's short code.
+        self.assertIn('title="ACE SPEC Rare">ACE<', badge("ACE SPEC Rare"))
+        self.assertIn(">CSR<", badge("Character Super Rare"))
+        # Japanese cards: the code printed on them, coloured the same.
+        self.assertEqual(badge("Common", "ja"), '<span class="rarity r-c" title="Common">C</span>')
+        self.assertIn('class="rarity r-ar" title="Illustration rare">AR<',
+                      badge("Illustration rare", "ja", "SV2a"))
+        self.assertIn(">SR<", badge("Ultra Rare", "ja", "SV2a"))
+        self.assertIn(">UR<", badge("Mega Hyper Rare", "ja", "SV2a"))
+        self.assertIn(">MUR<", badge("Mega Hyper Rare", "ja", "M2a"))
+        self.assertIn(">BWR<", badge("Black White Rare", "ja", "SV11B"))
+        # Japanese "Secret Rare"s print SR, so look like the "Ultra Rare" SRs.
+        self.assertIn('class="rarity r-sr" title="Secret Rare">SR<',
+                      badge("Secret Rare", "ja", "M1S", "078"))
+        self.assertIn('class="rarity r-ur"', badge("Secret Rare"))
+        # A rarity with no colour of its own gets the plain badge.
+        self.assertEqual(badge("Amazing Rare"), '<span class="rarity" title="Amazing Rare">AMZ</span>')
+        self.assertIn('class="rarity r-rgb" title="RGB Rare">G/RGB<',
+                      badge("RGB Rare", "ja", "M6a", "G"))
+        self.assertIn('class="rarity r-fur" title="Futuristic Rare">FUR<',
+                      badge("Futuristic Rare", "ja", "M6a", "134"))
+        self.assertIn('class="rarity r-cc" title="Classic Collection">CC<',
+                      badge("Classic Collection", "ja", "M6a", "136"))
 
     def test_cardmarket_name_cleanup(self):
         clean = missing_cards._cardmarket_base_name
