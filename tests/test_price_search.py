@@ -770,6 +770,24 @@ class SearchContextTests(unittest.TestCase):
             ctx.fetch("https://a.example/1", max_age=86400)
         self.assertEqual(len(calls), 1)
 
+    def test_post_json_sends_json_and_is_never_cached(self):
+        ctx = self.cached_ctx(cache_ttl=3600)
+        sent = []
+
+        def urlopen(req, timeout):
+            sent.append((req.get_method(), req.get_header("Content-type"), json.loads(req.data)))
+            if len(sent) == 1:
+                raise self.http_error(req, 429, {"Retry-After": "5"})
+            return self.FakeResponse(b'{"ok": true}')
+
+        with patch("urllib.request.urlopen", urlopen):
+            self.assertEqual(ctx.post_json("https://a.example/api", {"q": 1}), {"ok": True})
+            ctx.post_json("https://a.example/api", {"q": 1})
+        self.assertEqual(sent, [("POST", "application/json", {"q": 1})] * 3)
+        self.assertEqual(self.sleeps[:1], [5.0])  # the 429 is waited out
+        self.assertEqual((ctx.fetched, ctx.cache_hits), (2, 0))
+        self.assertEqual(os.listdir(ctx.cache_dir), [])
+
     def test_gzipped_responses_are_unpacked(self):
         ctx = self.cached_ctx()
         with patch("urllib.request.urlopen", lambda req, timeout: self.FakeResponse(

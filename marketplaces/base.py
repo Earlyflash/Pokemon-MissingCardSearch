@@ -307,14 +307,15 @@ class SearchContext:
                 self._group.wait_turn()
             self._last_request = self._clock()
 
-    def _get(self, url, headers, timeout):
-        """(status, body text or None, response headers) for one paced GET.
-        304 Not Modified comes back as a status rather than an error, and a
-        429 is waited out and retried (unless the plugin handles its own)."""
+    def _get(self, url, headers, timeout, data=None):
+        """(status, body text or None, response headers) for one paced GET
+        (or a POST of `data`). 304 Not Modified comes back as a status rather
+        than an error, and a 429 is waited out and retried (unless the plugin
+        handles its own)."""
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
             self._pace()
-            self.debug(f"GET {url}")
-            req = urllib.request.Request(url, headers={"User-Agent": "Pokemon-MissingCardSearch",
+            self.debug(f"{'POST' if data is not None else 'GET'} {url}")
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": "Pokemon-MissingCardSearch",
                                                        "Accept-Encoding": "gzip", **headers})
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -392,6 +393,15 @@ class SearchContext:
                            "last_modified": resp_headers.get("Last-Modified")}, f)
         self._counted("fetched")
         return self._parse(body, as_json)
+
+    def post_json(self, url, payload, timeout=30):
+        """POST `payload` as JSON and return the parsed JSON reply. Paced and
+        429-retried like fetch(), but never cached: it's for searches and
+        API calls whose answers should be live."""
+        _, body, _ = self._get(url, {"Content-Type": "application/json", "Accept": "application/json"},
+                               timeout, data=json.dumps(payload).encode())
+        self._counted("fetched")
+        return json.loads(body)
 
     @staticmethod
     def _parse(body, as_json):

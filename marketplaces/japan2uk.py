@@ -2,11 +2,11 @@
 Japan2UK (japan2uk.com), a UK Shopify shop with prices in GBP. This plugin
 reads its Japanese singles and Japanese graded cards collections.
 
-The shop's agents.md lists the public Shopify collection JSON as its
-read-only route for agents. It serves 250 products a page, so the plugin
-reads each collection once per run (the singles collection is about 21,000
-products, 86 requests, most of them out of stock) and matches missing cards
-locally rather than searching card by card.
+Each set is one search of the shop's in-stock listings for its set code,
+through Shopify's catalog search (see shopify_ucp.py): about 300 results,
+2 requests, for MEGA Dream ex. Reading the whole singles collection's
+products.json instead (about 21,000 products, 86 requests, most of them out
+of stock) brought on so many 429s that it took 5 hours a night.
 
 Every card title ends with the set code, the card number and the kind:
 
@@ -21,21 +21,19 @@ XY11a) and are mapped in CODE_ALIASES/NAME_ALIASES. Titles without a
 number over a total (sealed products, "059 Base Set") never match.
 
 Each product has one variant, one listing with its own stock flag; only
-listings in stock become offers.
+listings in stock become offers, and graded cards ("Japanese Graded Card")
+come back from the same search.
 """
 import re
 from decimal import Decimal
 
+from marketplaces import shopify_ucp
 from marketplaces.base import MATCH_EXACT, Marketplace, Offer
 from marketplaces.cardcargo import normalize_code
 from marketplaces.deckdhq import normalize_number, normalize_text
 
 SHOP = "https://www.japan2uk.com"
-COLLECTIONS = ("pokemon-japanese-cards", "pokemon-japanese-graded-cards")
-COLLECTION_URL = SHOP + "/collections/{collection}/products.json?limit={limit}&page={page}"
 PRODUCT_PAGE = SHOP + "/products/{handle}?variant={variant}"
-PAGE_SIZE = 250  # Shopify's maximum
-MAX_PAGES = 200  # safety stop
 
 TITLE = re.compile(r"\s(?:(?P<prefix>xy\d+)\s+)?(?P<code>\S+)\s+(?P<number>[^\s/]+)/(?P<total>[^\s/]+)"
                    r"\s+Japanese (?:Single|Graded) Card\b(?! Set)", re.I)
@@ -44,6 +42,11 @@ CODE_ALIASES = {"xy8bb": "xy8a", "xy8br": "xy8b", "xy11bb": "xy11a", "xy11br": "
 # Title code shared by two TCGdex sets -> {words in the title: set id}.
 NAME_ALIASES = {"xy1": {"collection x": "xy1a", "collection y": "xy1b"},
                 "xy5": {"gaia volcano": "xy5a", "tidal storm": "xy5b"}}
+# TCGdex set id -> what to search for, where titles spell its code differently
+# ("xy11 Bb" for XY11a): the shared code finds both halves, and matching
+# tells them apart.
+SEARCH_CODES = {"xy8a": "xy8", "xy8b": "xy8", "xy11a": "xy11", "xy11b": "xy11",
+                "xy1a": "xy1", "xy1b": "xy1", "xy5a": "xy5", "xy5b": "xy5"}
 CONDITIONS = {"mint": "NM", "near mint": "NM", "light play": "LP", "lightly played": "LP",
               "moderate play": "MP", "moderately played": "MP",
               "heavy play": "HP", "heavily played": "HP", "damaged": "DMG"}
@@ -78,9 +81,17 @@ def matches(parsed, card):
 
 
 def condition(variant):
-    """NM/LP/MP/HP/DMG from the variant's option ("Mint" is the shop's
-    ungraded condition), else None."""
-    return CONDITIONS.get((variant.get("option1") or "").strip().lower())
+    """NM/LP/MP/HP/DMG from the variant's Condition option ("Mint" is the
+    shop's ungraded condition), else None."""
+    label = shopify_ucp.option(variant, "Condition") or variant.get("title") or ""
+    return CONDITIONS.get(label.strip().lower())
+
+
+def search_query(set_id):
+    """What to search the shop for to find a set's cards: its code as the
+    titles spell it ("m2a", "sv-p", "xy11")."""
+    code = normalize_code(set_id)
+    return SEARCH_CODES.get(code, set_id.lower())
 
 
 def grade(product):
@@ -97,44 +108,38 @@ def grade(product):
 class Japan2UK(Marketplace):
     id = "japan2uk"
     name = "Japan2UK"
-    languages = {"ja"}     # these collections are Japanese cards only
+    languages = {"ja"}     # only titles ending "Japanese Single/Graded Card" match
     min_interval = 1.0
     rate_group = "shopify"  # Shopify throttles one connection across all its shops
 
-    def catalogue(self, ctx):
-        """Every product in the Japanese singles and graded collections,
-        fetched once per run."""
-        if "products" not in ctx.state:
-            products, seen = [], set()
-            for collection in COLLECTIONS:
-                for page in range(1, MAX_PAGES + 1):
-                    rows = ctx.fetch(COLLECTION_URL.format(collection=collection, limit=PAGE_SIZE, page=page),
-                                     as_json=True).get("products", [])
-                    for row in rows:
-                        if row.get("id") not in seen:
-                            seen.add(row.get("id"))
-                            products.append(row)
-                    if len(rows) < PAGE_SIZE:
-                        break
-            ctx.debug(f"{len(products)} products in the Japanese singles and graded collections")
-            ctx.state["products"] = [(p, parse_title(p.get("title"))) for p in products]
-        return ctx.state["products"]
-
     def search_set(self, cards, ctx):
+        query = search_query(cards[0].set_id)
+        # Results are ranked by relevance: stop paging once a page has no
+        # card from the set(s) this code covers.
+        sets = {normalize_code(c.set_id) for c in cards} | {s for s, q in SEARCH_CODES.items() if q == query}
+
+        def from_set(page):
+            return any((parse_title(p.get("title")) or {}).get("set_id") in sets for p in page)
+
+        products = shopify_ucp.search_catalog(ctx, SHOP, query, keep_going=from_set)
+        ctx.debug(f"{len(products)} in-stock product(s) found for {query!r}")
         offers = []
-        for product, parsed in self.catalogue(ctx):
+        for product in products:
+            parsed = parse_title(product.get("title"))
             hits = [c for c in cards if matches(parsed, c)]
             if not hits:
                 continue
             for variant in product.get("variants", []):
-                if not variant.get("available") or variant.get("price") is None:
+                price = shopify_ucp.price(variant)
+                if not shopify_ucp.in_stock(variant) or price is None:
                     continue
                 for card in hits:
                     offers.append(Offer(
                         marketplace=self.id,
                         card_id=card.card_id,
-                        url=PRODUCT_PAGE.format(handle=product["handle"], variant=variant["id"]),
-                        price=Decimal(str(variant["price"])),
+                        url=PRODUCT_PAGE.format(handle=product["handle"],
+                                                variant=shopify_ucp.numeric_id(variant.get("id"))),
+                        price=price,
                         currency="GBP",
                         title=product.get("title", ""),
                         match=MATCH_EXACT,

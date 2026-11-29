@@ -1,6 +1,7 @@
 """Japan2UK plugin tests. The fixture is real products captured from
 Japan2UK's Japanese singles and graded collections JSON on 2026-09-23,
-trimmed to the fields the plugin reads, so no network is needed."""
+trimmed to the fields the plugin reads; FakeContext turns them into
+Shopify catalog search (search_catalog) results, so no network is needed."""
 import copy
 import json
 import os
@@ -11,7 +12,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-from marketplaces import japan2uk  # noqa: E402
+from marketplaces import japan2uk, shopify_ucp  # noqa: E402
 from marketplaces.base import MATCH_EXACT, MissingCard, SearchContext  # noqa: E402
 
 
@@ -20,28 +21,46 @@ def load_products():
         return json.load(f)["products"]
 
 
+def to_ucp(product):
+    """A products.json product as search_catalog returns it."""
+    return {"id": f"gid://shopify/Product/{product['id']}", "title": product["title"],
+            "handle": product["handle"], "url": f"{japan2uk.SHOP}/products/{product['handle']}",
+            "variants": [{"id": f"gid://shopify/ProductVariant/{v['id']}", "title": v.get("option1"),
+                          "price": {"amount": int(Decimal(v["price"]) * 100), "currency": "GBP"},
+                          "availability": {"available": v["available"]},
+                          "options": [{"name": "Condition", "label": v.get("option1")}]}
+                         for v in product["variants"]]}
+
+
 def card(set_id, local_id):
     return MissingCard(f"{set_id}-{local_id}", set_id, "", local_id, "", "Japanese", "ja")
 
 
 class FakeContext(SearchContext):
-    """Serves graded products from the graded collection and the rest from
-    the singles collection, a `limit` at a time, like Shopify's page= paging."""
+    """Answers search_catalog like the shop: products whose title contains
+    the query, in stock unless the filter says otherwise, a page of `limit`
+    at a time with a cursor to the next."""
 
-    def __init__(self, products=None):
+    def __init__(self, products=None, unfiltered=False):
         super().__init__(japan2uk.PLUGIN)
-        products = load_products() if products is None else products
-        graded = [p for p in products if "Graded" in p["title"]]
-        self.collections = {"pokemon-japanese-cards": [p for p in products if p not in graded],
-                            "pokemon-japanese-graded-cards": graded}
-        self.urls = []
+        self.products = [to_ucp(p) for p in (load_products() if products is None else products)]
+        self.unfiltered = unfiltered  # ignore the in-stock filter, as a shop might
+        self.requests = []
 
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
-        self.urls.append(url)
-        collection = url.split("/collections/", 1)[1].split("/", 1)[0]
-        query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
-        limit, page = int(query["limit"]), int(query["page"])
-        return {"products": self.collections[collection][(page - 1) * limit:page * limit]}
+    def post_json(self, url, payload, timeout=30):
+        self.requests.append((url, payload))
+        args = payload["params"]["arguments"]
+        catalog = args["catalog"]
+        hits = [p for p in self.products if catalog["query"].lower() in p["title"].lower()
+                and (self.unfiltered or not catalog["filters"]["available"]
+                     or p["variants"][0]["availability"]["available"])]
+        limit = catalog["pagination"]["limit"]
+        start = int(catalog["pagination"].get("cursor") or 0)
+        page = hits[start:start + limit]
+        more = start + limit < len(hits)
+        return {"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {
+            "products": page,
+            "pagination": {"has_next_page": more, "cursor": str(start + limit) if more else None}}}}
 
 
 def search(*cards, ctx=None):
@@ -80,18 +99,60 @@ class ParseTests(unittest.TestCase):
             self.assertIsNone(japan2uk.parse_title(title), title)
 
 
-class CatalogueTests(unittest.TestCase):
-    def test_reads_every_page_of_both_collections_once_per_run(self):
+class SearchTests(unittest.TestCase):
+    def test_one_search_for_the_set_code(self):
         ctx = FakeContext()
-        with mock.patch.object(japan2uk, "PAGE_SIZE", 3):
+        search(card("SV2a", "135"), card("SV2a", "136"), ctx=ctx)
+        [(url, payload)] = ctx.requests
+        self.assertEqual(url, "https://www.japan2uk.com/api/ucp/mcp")
+        args = payload["params"]["arguments"]
+        self.assertEqual(payload["params"]["name"], "search_catalog")
+        self.assertEqual(args["catalog"]["query"], "sv2a")
+        self.assertEqual(args["catalog"]["filters"], {"available": True})
+        self.assertEqual(args["meta"]["ucp-agent"]["profile"], shopify_ucp.AGENT_PROFILE)
+
+    def test_xy_halves_search_their_shared_code(self):
+        ctx = FakeContext()
+        search(card("XY11a", "055"), ctx=ctx)
+        self.assertEqual(ctx.requests[0][1]["params"]["arguments"]["catalog"]["query"], "xy11")
+
+    def test_follows_pages_while_they_hold_the_set(self):
+        products = load_products()
+        jolteon = next(p for p in products if "sv2a 135/165" in p["title"])
+        products = [copy.deepcopy(jolteon) for _ in range(5)]
+        for i, p in enumerate(products):
+            p["id"] = i
+        ctx = FakeContext(products)
+        with mock.patch.object(shopify_ucp, "PAGE_SIZE", 2):
+            offers = search(card("SV2a", "135"), ctx=ctx)
+        self.assertEqual(len(ctx.requests), 3)
+        self.assertEqual(len(offers), 5)
+
+    def test_stops_paging_once_a_page_has_none_of_the_set(self):
+        products = load_products()
+        jolteon = next(p for p in products if "sv2a 135/165" in p["title"])
+        other = copy.deepcopy(jolteon)
+        other["title"] = other["title"].replace("sv2a", "sv3") + " sv2a reprint"
+        products = [jolteon] + [dict(copy.deepcopy(other), id=i) for i in range(1, 6)]
+        ctx = FakeContext(products)
+        with mock.patch.object(shopify_ucp, "PAGE_SIZE", 1):
             search(card("SV2a", "135"), ctx=ctx)
-            search(card("SV-P", "237"), ctx=ctx)
-        # 7 singles at 3 a page = 3 pages; 3 graded = a full page, then an empty one.
-        self.assertEqual([(u.split("/collections/")[1].split("/")[0], u.rsplit("page=", 1)[1]) for u in ctx.urls],
-                         [("pokemon-japanese-cards", "1"), ("pokemon-japanese-cards", "2"),
-                          ("pokemon-japanese-cards", "3"), ("pokemon-japanese-graded-cards", "1"),
-                          ("pokemon-japanese-graded-cards", "2")])
-        self.assertEqual(len(ctx.state["products"]), 10)
+        self.assertEqual(len(ctx.requests), 2)
+
+    def test_error_reply_raises(self):
+        ctx = FakeContext()
+        ctx.post_json = lambda url, payload, timeout=30: {
+            "jsonrpc": "2.0", "id": 1, "error": {"code": -32001, "message": "UCP discovery failed",
+                                                 "data": {"content": "Unable to fetch agent profile"}}}
+        with self.assertRaisesRegex(shopify_ucp.UCPError, "Unable to fetch agent profile"):
+            search(card("SV2a", "135"), ctx=ctx)
+
+    def test_profile_can_be_overridden(self):
+        ctx = FakeContext()
+        with mock.patch.dict(os.environ, {"UCP_AGENT_PROFILE": "https://example.org/agent.json"}):
+            search(card("SV2a", "135"), ctx=ctx)
+        self.assertEqual(ctx.requests[0][1]["params"]["arguments"]["meta"]["ucp-agent"]["profile"],
+                         "https://example.org/agent.json")
 
 
 class MatchingTests(unittest.TestCase):
@@ -112,6 +173,8 @@ class MatchingTests(unittest.TestCase):
 
     def test_sold_out_listing_is_skipped(self):
         self.assertEqual(search(card("SV2a", "103")), [])
+        # even if the shop sends it despite the in-stock filter
+        self.assertEqual(search(card("SV2a", "103"), ctx=FakeContext(unfiltered=True)), [])
 
     def test_promo_matches_on_promo_code(self):
         [offer] = search(card("SV-P", "237"))
