@@ -1,7 +1,7 @@
 #!/bin/sh
 # Emails you when the overnight run has gone wrong, so failures aren't
 # silent. nightly_orders.sh and nightly_search.sh add a line per problem to
-# nightly_problems.txt in ~/PokemonData (or $POKEMON_DATA_DIR);
+# logs/nightly_problems.txt in ~/PokemonData (or $POKEMON_DATA_DIR);
 # nightly_search.sh runs this at the end, which sends the lines with the end
 # of the log and clears the file once the email has gone. Like the deals
 # email, it sends through Claude Code and your Microsoft 365 email, and
@@ -12,8 +12,8 @@
 REPO="$(cd "$(dirname "$0")" && pwd)" || exit 1
 DATA_DIR="${POKEMON_DATA_DIR:-$HOME/PokemonData}"
 cd "$DATA_DIR" || exit 1
-PROBLEMS="$DATA_DIR/nightly_problems.txt"
-LOG="$DATA_DIR/nightly_search.log"
+PROBLEMS="$DATA_DIR/logs/nightly_problems.txt"
+LOG="$DATA_DIR/logs/nightly_search.log"
 CLAUDE="${CLAUDE:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
 
 [ -s "$PROBLEMS" ] || exit 0

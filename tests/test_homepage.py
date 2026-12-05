@@ -38,7 +38,8 @@ class HomepageTests(unittest.TestCase):
             write(d, "offers.csv", PRICED, [
                 ["Abyss Eye", "M5", "Japanese", "115", "a", "M5-115", "japan2uk", "25"],
                 ["Abyss Eye", "M5", "Japanese", "115", "a", "M5-115", "cardcargo", "24"]])
-            with open(os.path.join(d, "missing_cards.html"), "w", encoding="utf-8") as f:
+            os.mkdir(os.path.join(d, "pages"))
+            with open(os.path.join(d, "pages", "missing_cards.html"), "w", encoding="utf-8") as f:
                 f.write('<li class="card" data-id="M5-115"><a class="pic" href="L"><img data-src="p115">'
                         '<li class="card ordered" data-id="M2-100"><a class="pic" href="L"><img data-src="p100">')
             page = self.page(d, ("missing_cards.html", "price_table.html"))

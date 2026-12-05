@@ -34,7 +34,7 @@ import shutil
 import subprocess
 import sys
 
-from data_dir import data_path, ensure_parent
+from data_dir import data_path, ensure_parent, pages_path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 BINDER_TOOL_DIR = os.path.join(SCRIPT_DIR, "vendor", "pokemon-binder-cover-tool")
@@ -1277,7 +1277,7 @@ def build_arg_parser():
     p.add_argument("--html", metavar="FILE",
                    help="Page giving an overview of every set: how complete it is, how many "
                         "cards it's missing, and those cards, with pictures if you want them "
-                        "(default: missing_cards.html next to --out).")
+                        "(default: missing_cards.html in a pages/ folder next to --out).")
     p.add_argument("--html-min-complete", type=float, default=10, metavar="PERCENT",
                    help="Leave sets under this percentage complete off the --html page "
                         "(default: %(default)g).")
@@ -1366,13 +1366,13 @@ def main(argv=None):
     ensure_parent(spares_out)
     spares = write_spares_csv([*results, *below], spares_out)
     print(f"Wrote {spares} spare copies to {os.path.abspath(spares_out)}")
-    spares_html = os.path.join(os.path.dirname(spares_out), SPARES_HTML_NAME)
+    spares_html = pages_path(os.path.dirname(os.path.abspath(spares_out)), SPARES_HTML_NAME)
     with open(spares_out, encoding="utf-8-sig", newline="") as f:
         write_spares_html(list(csv.DictReader(f)), read_spare_prices(
             os.path.join(os.path.dirname(os.path.abspath(args.out)), SPARE_PRICES_NAME)),
             spares_html, args.spares_min_price)
     print(f"Wrote the spares page to {spares_html}")
-    html_out = args.html or os.path.join(os.path.dirname(os.path.abspath(args.out)), HTML_NAME)
+    html_out = args.html or pages_path(os.path.dirname(os.path.abspath(args.out)), HTML_NAME)
     ensure_parent(html_out)
     write_html(results, unmatched, html_out, below, args.min_complete, args.html_min_complete,
                read_ordered_shops(args.ordered),

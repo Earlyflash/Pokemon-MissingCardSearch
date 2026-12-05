@@ -548,7 +548,7 @@ class MainTests(unittest.TestCase):
                                         "--min-complete", "50", *flags])
                 with open(os.path.join(d, "spares.csv"), encoding="utf-8-sig") as f:
                     self.spares = list(csv.DictReader(f))
-                with open(os.path.join(d, "spares.html"), encoding="utf-8") as f:
+                with open(os.path.join(d, "pages", "spares.html"), encoding="utf-8") as f:
                     self.spares_page = f.read()
                 with open(out_html, encoding="utf-8") as f:
                     return f.read()

@@ -38,7 +38,7 @@ from marketplaces.base import (FINISH_NORMAL, MATCH_LEVELS, MATCH_UNCERTAIN, Mis
 from card_prices import SPARE_PRICES_NAME, read_card_prices, refresh_html
 import site_nav
 import spares_page
-from data_dir import data_path, ensure_parent
+from data_dir import data_path, ensure_parent, pages_path
 from ordered import read_ordered, read_ordered_shops
 
 DEFAULT_CACHE_DIR = data_path(".price_cache")
@@ -394,7 +394,7 @@ def redraw_html(groups, available, args):
     plugins, _ = select_plugins(available, args.marketplaces)
     plugins += [available[pid] for pid in sorted((listing_ids | guide_ids) & set(available)
                                                  - {p.id for p in plugins})]
-    html_out = args.html_out or os.path.join(os.path.dirname(args.out), "price_table.html")
+    html_out = args.html_out or pages_path(os.path.dirname(os.path.abspath(args.out)), "price_table.html")
     write_html(groups, listing_ranked, guide_ranked, plugins, currency, html_out,
                ordered=read_ordered_shops(args.ordered))
     print(f"Redrew the price table from {args.out} and {args.guide_out} (no marketplaces "
@@ -435,17 +435,17 @@ def price_spares(plugins, make_ctx, currency, args):
     rows = write_csv(groups, ranked, currency, spares_out)
     failed = f" ({failures} set(s) failed)" if failures else ""
     print(f"Wrote {rows} spare price(s){failed} to {os.path.abspath(spares_out)}")
-    page = os.path.join(os.path.dirname(os.path.abspath(spares_in)), spares_page.PAGE_NAME)
+    page = pages_path(os.path.dirname(os.path.abspath(spares_in)), spares_page.PAGE_NAME)
     if spares_page.build(spares_in, spares_out, page) is not None:
         print(f"Updated the spares page {page}")
     return rows
 
 
 def refresh_overview(args):
-    """Put the prices just written into missing_cards.html (next to the
-    missing cards file), if missing_cards.py has written one there."""
-    overview = os.path.join(os.path.dirname(os.path.abspath(args.missing_json)),
-                            "missing_cards.html")
+    """Put the prices just written into missing_cards.html (in pages/ next
+    to the missing cards file), if missing_cards.py has written one there."""
+    overview = pages_path(os.path.dirname(os.path.abspath(args.missing_json)),
+                          "missing_cards.html")
     if refresh_html(overview, read_card_prices(args.out, args.guide_out,
                                                spares_path=spares_paths(args)[1])):
         print(f"Updated the prices on {overview}")
@@ -784,7 +784,7 @@ def build_arg_parser():
     p.add_argument("--html-out", metavar="FILE",
                    help="HTML table to write, one row per missing card and one column per "
                         "marketplace, each price linking to its listing (default: "
-                        "price_table.html next to --out).")
+                        "price_table.html in a pages/ folder next to --out).")
     p.add_argument("--ordered", default=DEFAULT_ORDERED, metavar="FILE",
                    help="Cards already ordered, highlighted in the HTML table: one TCGdex card id "
                         "(M2a-003) per line (default: ordered.txt in ~/PokemonData, if it "
@@ -880,7 +880,7 @@ def main(argv=None):
         ensure_parent(args.guide_out)
         rows = write_csv(groups, guide_ranked, currency, args.guide_out)
         print(f"Wrote {rows} price guide price(s) to {os.path.abspath(args.guide_out)}")
-    html_out = args.html_out or os.path.join(os.path.dirname(args.out), "price_table.html")
+    html_out = args.html_out or pages_path(os.path.dirname(os.path.abspath(args.out)), "price_table.html")
     write_html(groups, listing_ranked, guide_ranked, plugins, currency, html_out,
                ordered=read_ordered_shops(args.ordered))
     print(f"Wrote the price table to {os.path.abspath(html_out)}")

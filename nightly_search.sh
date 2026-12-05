@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the price search overnight so the cache, offers.csv and
 # price_table.html in ~/PokemonData (or $POKEMON_DATA_DIR) are fresh in the
-# morning. Schedule it with cron (see "Running it overnight" in README.md).
+# morning. Its log, nightly_search.log, is in the data folder's logs/. Schedule it with cron (see "Running it overnight" in README.md).
 # It first pulls the latest code (update.sh) and restarts itself to run it;
 # set NIGHTLY_NO_UPDATE=1 to skip that.
 # With RARECANDY_PROFILE set, it first re-exports that RareCandy profile and
@@ -18,10 +18,15 @@
 # RareCandy login that needs redoing, is noted in nightly_problems.txt and
 # emailed to you at the end by alert_email.sh.
 DATA_DIR="${POKEMON_DATA_DIR:-$HOME/PokemonData}"
-mkdir -p "$DATA_DIR" || exit 1
+LOG_DIR="$DATA_DIR/logs"
+mkdir -p "$LOG_DIR" || exit 1
 cd "$(dirname "$0")" || exit 1
-LOG="$DATA_DIR/nightly_search.log"
-PROBLEMS="$DATA_DIR/nightly_problems.txt"
+LOG="$LOG_DIR/nightly_search.log"
+PROBLEMS="$LOG_DIR/nightly_problems.txt"
+# Logs used to be at the top of the data folder: carry them over once.
+for old in nightly_search.log nightly_problems.txt; do
+    [ -f "$DATA_DIR/$old" ] && cat "$DATA_DIR/$old" >> "$LOG_DIR/$old" && rm -f "$DATA_DIR/$old"
+done
 problem() { echo "$(date '+%Y-%m-%d %H:%M') nightly_search: $*" >> "$PROBLEMS"; }
 if [ -f "$LOG" ]; then
     tail -n "${LOG_LINES:-20000}" "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"

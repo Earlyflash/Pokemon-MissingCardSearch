@@ -9,19 +9,24 @@
 # It first pulls the latest code (update.sh) and restarts itself to run it;
 # set NIGHTLY_NO_UPDATE=1 to skip that.
 # Claude is stopped after ORDER_EMAIL_TIMEOUT (default 20m) so a hung run
-# can't hold up the search, and the log keeps its last LOG_LINES (default
-# 5000) lines.
+# can't hold up the search, and the log (logs/nightly_orders.log in the data
+# folder) keeps its last LOG_LINES (default 5000) lines.
 REPO="$(cd "$(dirname "$0")" && pwd)" || exit 1
 DATA_DIR="${POKEMON_DATA_DIR:-$HOME/PokemonData}"
-mkdir -p "$DATA_DIR" || exit 1
+LOG_DIR="$DATA_DIR/logs"
+mkdir -p "$LOG_DIR" || exit 1
 cd "$DATA_DIR" || exit 1
 CLAUDE="${CLAUDE:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
 EMAIL_TOOLS="${ORDER_EMAIL_TOOLS:-mcp__claude_ai_Microsoft_365__outlook_email_search mcp__claude_ai_Microsoft_365__read_resource}"
 # A leading "//" makes a permission path absolute.
 DATA_RULE="/$(pwd -P)"
-LOG="$DATA_DIR/nightly_orders.log"
+LOG="$LOG_DIR/nightly_orders.log"
 # Problems are emailed by nightly_search.sh (alert_email.sh) after it runs.
-PROBLEMS="$DATA_DIR/nightly_problems.txt"
+PROBLEMS="$LOG_DIR/nightly_problems.txt"
+# Logs used to be at the top of the data folder: carry them over once.
+for old in nightly_orders.log nightly_problems.txt; do
+    [ -f "$DATA_DIR/$old" ] && cat "$DATA_DIR/$old" >> "$LOG_DIR/$old" && rm -f "$DATA_DIR/$old"
+done
 problem() { echo "$(date '+%Y-%m-%d %H:%M') nightly_orders: $*" >> "$PROBLEMS"; }
 if [ -f "$LOG" ]; then
     tail -n "${LOG_LINES:-5000}" "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"

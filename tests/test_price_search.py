@@ -390,8 +390,8 @@ class MainTests(unittest.TestCase):
                                    plugins={"pulseapi": Pulse()})
             with open(spare_prices, encoding="utf-8-sig") as f:
                 rows = list(csv.DictReader(f))
-            # The spares page next to spares.csv is rebuilt with the prices.
-            with open(os.path.join(d, "spares.html"), encoding="utf-8") as f:
+            # The spares page in pages/ next to spares.csv is rebuilt with the prices.
+            with open(os.path.join(d, "pages", "spares.html"), encoding="utf-8") as f:
                 self.assertIn('<td class="num value">£5.00</td>', f.read())
         # The missing cards' search, then the spares with the same context;
         # the reverse holo isn't priced, as PulseAPI's price is the plain print's.

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Uploads missing_cards.html, price_table.html and spares.html from ~/PokemonData (or
-# $POKEMON_DATA_DIR) to Cloudflare Pages, with a homepage (homepage.py) linking
+# Uploads missing_cards.html, price_table.html and spares.html from ~/PokemonData/pages (or
+# $POKEMON_DATA_DIR/pages) to Cloudflare Pages, with a homepage (homepage.py) linking
 # them, so they can be read from anywhere without opening up this machine.
 # It also uploads site/ucp-agent.json, the agent profile Shopify's catalog
 # search asks for, so shops can check who is searching.
@@ -33,10 +33,10 @@ SITE="$(mktemp -d)" || exit 1
 trap 'rm -rf "$SITE"' EXIT
 found=""
 for page in missing_cards.html price_table.html spares.html; do
-    if [ -f "$DATA_DIR/$page" ]; then
-        cp "$DATA_DIR/$page" "$SITE/" && found="$found $page"
+    if [ -f "$DATA_DIR/pages/$page" ]; then
+        cp "$DATA_DIR/pages/$page" "$SITE/" && found="$found $page"
     else
-        echo "publish.sh: no $DATA_DIR/$page, skipping it" >&2
+        echo "publish.sh: no $DATA_DIR/pages/$page, skipping it" >&2
     fi
 done
 [ -n "$found" ] || { echo "publish.sh: nothing to publish" >&2; exit 1; }

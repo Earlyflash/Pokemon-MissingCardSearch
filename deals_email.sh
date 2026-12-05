@@ -14,11 +14,12 @@
 # folder's .env. Needs the claude CLI, logged in, with your email connected
 # (Microsoft 365 by default; set DEALS_EMAIL_TOOLS to another connector's
 # send and "who am I" tool names); Claude may only use those two tools.
-# Output goes to nightly_search.log in ~/PokemonData (or $POKEMON_DATA_DIR).
+# Output goes to logs/nightly_search.log in ~/PokemonData (or $POKEMON_DATA_DIR).
 REPO="$(cd "$(dirname "$0")" && pwd)" || exit 1
 DATA_DIR="${POKEMON_DATA_DIR:-$HOME/PokemonData}"
 cd "$DATA_DIR" || exit 1
-LOG="$DATA_DIR/nightly_search.log"
+mkdir -p "$DATA_DIR/logs" || exit 1
+LOG="$DATA_DIR/logs/nightly_search.log"
 CLAUDE="${CLAUDE:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
 
 # Take settings from .env; variables already set in the environment win.

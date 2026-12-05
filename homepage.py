@@ -29,7 +29,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from card_prices import GUIDE_NAME, OFFERS_NAME, SPARE_PRICES_NAME, read_spare_prices
-from data_dir import DATA_DIR, ensure_parent
+from data_dir import DATA_DIR, ensure_parent, pages_path
 from spares_page import SPARES_NAME, read_spares, spare_rows
 
 MISSING_NAME = "missing_cards.csv"
@@ -70,7 +70,7 @@ def _pulse(folder):
 def _pictures(folder):
     """{card id: picture URL} from the set overview."""
     try:
-        with open(os.path.join(folder, "missing_cards.html"), encoding="utf-8") as f:
+        with open(pages_path(folder, "missing_cards.html"), encoding="utf-8") as f:
             return dict(_PIC.findall(f.read()))
     except FileNotFoundError:
         return {}

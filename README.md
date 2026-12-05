@@ -34,8 +34,11 @@ Everything that's yours rather than the code's lives outside the repository,
 in `~/PokemonData` (or the folder named by the `POKEMON_DATA_DIR` environment
 variable), which is created on first use: the RareCandy export and login
 session, `missing_cards.csv`, `ordered.txt`, `ordered_arrived.txt` and `emails_filed.txt`,
-`missing_cards.html`, `spares.csv`, `spares.html`, `offers.csv`, `price_guide.csv`, `spare_prices.csv`, `price_table.html`, `deals_alerted.txt`, the Cardmarket wants
-list, `.env`, the `.price_cache/` folder and `nightly_search.log`. Every
+`spares.csv`, `offers.csv`, `price_guide.csv`, `spare_prices.csv`, `deals_alerted.txt`,
+`.env` and the `.price_cache/` folder, plus three folders: `pages/` (the HTML
+pages `missing_cards.html`, `price_table.html` and `spares.html`),
+`cardmarket/` (the Cardmarket wants list) and `logs/` (`nightly_search.log`,
+`nightly_orders.log` and `nightly_problems.txt`). Every
 default path below is in that folder, and a file given on the command line
 is read from or written to exactly where you say.
 
@@ -130,7 +133,7 @@ tried again next run. `--no-english-names` skips all of this.
 
 ### The set overview (missing_cards.html)
 
-Every run also writes `missing_cards.html` next to `missing_cards.csv` (or
+Every run also writes `missing_cards.html` in a `pages/` folder next to `missing_cards.csv` (or
 where `--html` says): open it in a browser for an overview of your sets.
 There's a section per language, the one you own the most cards in first,
 split by series (Mega Evolution, Scarlet & Violet, ...), newest first. Each
@@ -209,7 +212,7 @@ to it.
 
 #### The spares page (spares.html)
 
-For trading, `spares.html` (next to `spares.csv`, linked from the overview
+For trading, `spares.html` (in `pages/` next to `spares.csv`, linked from the overview
 and the homepage) lists every spare, bulk included, as one table: the card (with its
 English name), set and number, copies spare, PulseAPI's price for one, that
 times the copies, and what RareCandy says you paid. It's sorted most
@@ -280,7 +283,7 @@ has none or `--no-rarities` was given. `finish` is always `null` for now.
 | `--set-map FILE` | Set name overrides file (default `set_map.json`). |
 | `--min-complete PERCENT` | Only list sets you already own at least this much of (default `70`). `0` lists every set you own a card from. |
 | `--out FILE` | Where to write the missing cards (default `missing_cards.csv` in `~/PokemonData`). |
-| `--html FILE` | Where to write the set overview (default `missing_cards.html` next to `--out`). |
+| `--html FILE` | Where to write the set overview (default `missing_cards.html` in a `pages/` folder next to `--out`). |
 | `--html-min-complete PERCENT` | Leave sets under this much complete off the set overview (default `10`). |
 | `--spares-out FILE` | Where to write the cards you own more than once (default `spares.csv` next to `--out`); see [Spares](#spares). |
 | `--spares-min-price AMOUNT` | On the spares page, spares in a set's main numbering (not past it) worth this or less each at Pulse prices, or unpriced, count as bulk (default `1`). |
@@ -341,7 +344,7 @@ prices are printed in their own section after the offers, are never ranked
 against real listings or counted in the totals, and go to their own CSV,
 `price_guide.csv` (same columns as `offers.csv`).
 
-It also writes `price_table.html` (next to `offers.csv`), the easiest way to
+It also writes `price_table.html` (in `pages/` next to `offers.csv`), the easiest way to
 read the results: open it in a browser for one row per missing card, grouped
 by set, and one column per marketplace. Sets come in set number order (M1L, M1S, M2,
 M2a...); a menu at the top re-sorts them by fewest cards missing or cheapest to
@@ -379,7 +382,7 @@ nobody has for sale.
 | `--guide-out FILE` | Where to write price-guide prices, e.g. Cardmarket's (default `price_guide.csv` in `~/PokemonData`). |
 | `--spares FILE` | The spares missing_cards.py listed, priced with PulseAPI when it's one of the marketplaces searched (default `spares.csv` next to the missing cards file); see [Spares](#spares). |
 | `--spare-prices-out FILE` | Where to write the spares' PulseAPI prices (default `spare_prices.csv` next to `--guide-out`). |
-| `--html-out FILE` | Where to write the HTML price table (default `price_table.html` next to `--out`). |
+| `--html-out FILE` | Where to write the HTML price table (default `price_table.html` in a `pages/` folder next to `--out`). |
 | `--html-only` | Don't search: redraw the HTML table from the last run's `--out` and `--guide-out` CSVs, e.g. after editing `ordered.txt` or re-running missing_cards.py (cards no longer missing drop out). |
 | `--ordered FILE` | Cards already ordered, shaded and tagged in the HTML table (default `ordered.txt` in `~/PokemonData`, if it exists). |
 | `--cheapest-only` | Write only the cheapest offer per card. |
@@ -402,7 +405,7 @@ python price_search.py --cache-ttl 24
 ```
 
 `nightly_search.sh` runs the overnight search and appends its output to
-`~/PokemonData/nightly_search.log`. Schedule it for 3am every day with cron (`crontab -e`,
+`~/PokemonData/logs/nightly_search.log`. Schedule it for 3am every day with cron (`crontab -e`,
 using the folder you cloned into):
 
 ```
@@ -440,7 +443,7 @@ failure. That covers a step that fails (the code update, the RareCandy
 export, the order or arrived emails, the price search or the upload), and
 also a RareCandy login that has expired, so the export ran without the MEGA
 Dream ex finishes. Each problem is added to `nightly_problems.txt` in
-`~/PokemonData`. At the end of the run, `alert_email.sh` emails the list with
+`~/PokemonData/logs`. At the end of the run, `alert_email.sh` emails the list with
 the end of the log and the command to sign in again, using Claude Code and
 your Microsoft 365 email like the deals email. Once the email has gone, the
 file is cleared. If it can't be sent, the problems are kept and go out after
@@ -487,11 +490,12 @@ Emailed deals are noted in `deals_alerted.txt` in `~/PokemonData`. Settings,
 in the environment or `~/PokemonData/.env`: `DEALS_EMAIL_TO` (default: your
 own address), `DEALS_MIN_UNDER` (a percentage; default 0, any amount under)
 and `DEALS_EVERY_DAY=1` to email every morning there are any deals. What it
-did goes to `nightly_search.log`.
+did goes to `logs/nightly_search.log`.
 
 ### Reading the pages online
 
-`publish.sh` uploads `missing_cards.html`, `price_table.html` and `spares.html` to
+`publish.sh` uploads `missing_cards.html`, `price_table.html` and `spares.html` (from
+`~/PokemonData/pages`) to
 [Cloudflare Pages](https://pages.cloudflare.com) with a homepage linking
 them (`homepage.py`: a tile per page with its headline numbers, such as the
 cards missing and what they're worth at Pulse prices, and a fan of its most
@@ -596,7 +600,7 @@ the cheapest unless `--include-uncertain`).
 wants list in a single paste:
 
 ```bash
-python wants_list.py                      # ~/PokemonData/cardmarket_wants.txt
+python wants_list.py                      # ~/PokemonData/cardmarket/cardmarket_wants.txt
 python wants_list.py missing.json --max-price 20            # leave out cards over £20
 python wants_list.py missing.json --set "Abyss Eye" --min-price 1 --out abyss_eye.txt
 python wants_list.py --split-sets           # one list per set
@@ -617,7 +621,7 @@ Cardmarket's report of what it added.
 
 | Flag | Meaning |
 |---|---|
-| `--out FILE` | Where to write the list (default `cardmarket_wants.txt` in `~/PokemonData`). |
+| `--out FILE` | Where to write the list (default `cardmarket_wants.txt` in `~/PokemonData/cardmarket`). |
 | `--csv-out FILE` | The per-card CSV (default: `--out` with `.csv`). |
 | `--split-sets` | Write each set's list to its own file instead of one list: `--out` with the set's name added (`cardmarket_wants_destined-rivals.txt`; the language too when a set is collected in more than one). The CSV stays one file. |
 | `--set NAME` | Only include this set, by name or TCGdex set id (repeatable). |
@@ -656,7 +660,7 @@ Rocket) one V.2, e.g.
 Their prices are Cardmarket's reverse holo figures (`trend-holo` and so on).
 These lines come from `missing_prints.csv`, which wants_list.py reads by
 default (falling back to `missing_cards.csv` if it isn't there). For a list
-of just that set, use `--set M2a --out ~/PokemonData/m2a_wants.txt`; for
+of just that set, use `--set M2a --out ~/PokemonData/cardmarket/m2a_wants.txt`; for
 only the reverse holos, add `--additionals-only`; to leave them out, add
 `--exclude-additionals`.
 
@@ -706,7 +710,7 @@ Claude can read order confirmations from your email and add their cards to
   connected (Microsoft 365 by default; set `ORDER_EMAIL_TOOLS` to the tool
   names of another email connector). Claude may only search and read email,
   read `~/PokemonData`, edit `ordered.txt` and fetch from TCGdex. Its report
-  is appended to `~/PokemonData/nightly_orders.log`, and `ordered.txt` is
+  is appended to `~/PokemonData/logs/nightly_orders.log`, and `ordered.txt` is
   sorted afterwards. Schedule it before
   `nightly_search.sh` (see [Running it overnight](#running-it-overnight)).
 - **Or in Claude Cowork:** make a daily scheduled task, give it your

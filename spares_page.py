@@ -29,7 +29,7 @@ import os
 from decimal import Decimal, InvalidOperation
 
 from card_prices import SPARE_PRICES_NAME, read_spare_prices
-from data_dir import data_path, ensure_parent
+from data_dir import DATA_DIR, data_path, ensure_parent, pages_path
 from marketplaces.base import FINISH_NORMAL, finish_key
 from rarity import BADGE_CSS, rarity_badge
 import site_nav
@@ -653,7 +653,7 @@ def main(argv=None):
                    help="Spares listed by missing_cards.py (default: %(default)s).")
     p.add_argument("--prices", default=data_path(SPARE_PRICES_NAME),
                    help="Their PulseAPI prices from price_search.py (default: %(default)s).")
-    p.add_argument("--out", default=data_path(PAGE_NAME),
+    p.add_argument("--out", default=pages_path(DATA_DIR, PAGE_NAME),
                    help="Page to write (default: %(default)s).")
     p.add_argument("--min-price", type=float, default=1, metavar="AMOUNT",
                    help="Base cards worth this or less each count as bulk (default: %(default)g).")

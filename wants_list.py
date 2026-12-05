@@ -317,7 +317,7 @@ def build_arg_parser():
                         "included), missing_cards.csv, or the JSON written by missing_cards.py "
                         "--json (default: missing_prints.csv in ~/PokemonData, or "
                         "missing_cards.csv if there's none).")
-    p.add_argument("--out", default=data_path("cardmarket_wants.txt"),
+    p.add_argument("--out", default=data_path("cardmarket", "cardmarket_wants.txt"),
                    help="Text file to write the list to (default: %(default)s).")
     p.add_argument("--csv-out", metavar="FILE",
                    help="CSV of every missing card with its price and whether it made the list "
