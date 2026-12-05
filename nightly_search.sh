@@ -7,6 +7,8 @@
 # With RARECANDY_PROFILE set, it first re-exports that RareCandy profile and
 # rewrites missing_cards.csv (moving arrived cards out of ordered.txt); if
 # that fails, the search uses the missing_cards.csv already there.
+# wants_list.py then rewrites the Cardmarket wants lists in the data
+# folder's cardmarket/ (the whole list and one per set).
 # arrived_emails.sh then moves the emails of orders that have fully arrived
 # into your orders mail folder.
 # --cache-ttl 0 rechecks every page with the shops; unchanged pages cost a
@@ -55,6 +57,10 @@ if [ -n "$RARECANDY_PROFILE" ]; then
     [ "$status" -eq 0 ] || problem "missing_cards.py --profile $RARECANDY_PROFILE failed (exit $status), so missing_cards.csv wasn't updated."
     rm -f "$EXPORT_OUT"
 fi
+# Keep the Cardmarket wants lists in the data folder's cardmarket/ in step
+# with the missing cards: the whole list, then one per set.
+python3 wants_list.py >> "$LOG" 2>&1 || problem "wants_list.py failed (exit $?), so the Cardmarket wants list wasn't updated."
+python3 wants_list.py --split-sets >> "$LOG" 2>&1 || problem "wants_list.py --split-sets failed (exit $?), so the per-set Cardmarket wants lists weren't updated."
 ./arrived_emails.sh >> "$LOG" 2>&1 || problem "arrived_emails.sh failed (exit $?)."
 publishing=""
 if [ -n "$CLOUDFLARE_API_TOKEN" ] || grep -q '^CLOUDFLARE_API_TOKEN=' "$DATA_DIR/.env" 2>/dev/null; then

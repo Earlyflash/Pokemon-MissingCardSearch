@@ -429,7 +429,10 @@ On its own it searches the `missing_cards.csv` you last wrote. Set
 `RARECANDY_PROFILE` and it re-exports that RareCandy profile and rewrites
 `missing_cards.csv` first, so cards that have arrived drop out of
 `ordered.txt` overnight too (this needs Node.js and RareCandyExporter's
-`npm install`, as for `--profile`). To also pick up new orders from your
+`npm install`, as for `--profile`). Either way it then rewrites the Cardmarket wants
+lists in `~/PokemonData/cardmarket/` (see
+[Adding the missing cards to a Cardmarket wants list](#adding-the-missing-cards-to-a-cardmarket-wants-list)):
+`cardmarket_wants.txt` and one `cardmarket_wants_<set>.txt` per set. To also pick up new orders from your
 email first (see [Filling it in from order emails](#filling-it-in-from-order-emails)),
 run `nightly_orders.sh` before it:
 
