@@ -57,6 +57,7 @@ SET_IDS = {normalize_text(name): set_id for name, set_id in {
     # Mega Evolution
     "Mega Brave": "M1L", "Mega Symphonia": "M1S", "Inferno X": "M2", "MEGA Dream ex": "M2a",
     "Nihil Zero": "M3", "Ninja Spinner": "M4", "Abyss Eye": "M5", "Storm Emeralda": "M6",
+    "Aura Seeker": "M7", "Hadou Seeker": "M7",
     # Scarlet & Violet
     "Scarlet ex": "SV1S", "Violet ex": "SV1V", "Triplet Beat": "SV1a",
     "Snow Hazard": "SV2P", "Clay Burst": "SV2D",

@@ -62,6 +62,7 @@ SET_IDS = {normalize_text(label): ids for label, ids in {
     "M2: Inferno X": ("ja", "M2"), "M2a: High Class Pack: MEGA Dream ex": ("ja", "M2a"),
     "M3: Nihil Zero": ("ja", "M3"), "M4: Ninja Spinner": ("ja", "M4"),
     "M5: Abyss Eye": ("ja", "M5"), "M6: Storm Emeralda": ("ja", "M6"),
+    "M7: Aura Seeker": ("ja", "M7"), "M7: Hadou Seeker": ("ja", "M7"),
     # English: Mega Evolution
     "ME01: Mega Evolution": ("en", "me01"), "ME02: Phantasmal Flames": ("en", "me02"),
     "ME: Ascended Heroes": ("en", "me02.5"), "ME03: Perfect Order": ("en", "me03"),
