@@ -432,7 +432,8 @@ On its own it searches the `missing_cards.csv` you last wrote. Set
 `npm install`, as for `--profile`). Either way it then rewrites the Cardmarket wants
 lists in `~/PokemonData/cardmarket/` (see
 [Adding the missing cards to a Cardmarket wants list](#adding-the-missing-cards-to-a-cardmarket-wants-list)):
-`cardmarket_wants.txt`, one `cardmarket_wants_<set>.txt` per set and
+`cardmarket_wants.txt` with the cards the report lists, one
+`cardmarket_wants_<set>.txt` per set (the same cards) and
 `additionals_wants.txt` with just the MEGA Dream ex reverse holos. To also pick up new orders from your
 email first (see [Filling it in from order emails](#filling-it-in-from-order-emails)),
 run `nightly_orders.sh` before it:
@@ -605,6 +606,7 @@ wants list in a single paste:
 
 ```bash
 python wants_list.py                      # ~/PokemonData/cardmarket/cardmarket_wants.txt
+python wants_list.py --additionals-only --out ~/PokemonData/cardmarket/additionals_wants.txt
 python wants_list.py missing.json --max-price 20            # leave out cards over £20
 python wants_list.py missing.json --set "Abyss Eye" --min-price 1 --out abyss_eye.txt
 python wants_list.py --split-sets           # one list per set
@@ -651,6 +653,18 @@ Cardmarket's product order (Mega Evolution's Mega Absol ex #086, #161 and #180
 are V.1, V.2 and V.3). The box has no way to set language or minimum
 condition, so set those on the wants list after pasting.
 
+The lines use the names in Cardmarket's downloadable product list, but the
+box matches the names on Cardmarket's site, and the two can differ: when
+Delta Reign came out, the site renamed some Storm Emeralda cards' attacks to
+their English names ("Quatro-Hold" became "Quadruple Hold"), and the
+download kept the old ones. If a line comes back as not added, look up the
+card on Cardmarket and add its current name to `RENAMED_CARDS` in
+`wants_list.py`, under its `idMetacard` from the product list. The
+versions can differ too: a version the site doesn't know is ignored and
+the card's first print added instead (30th Celebration JP's Mew ex #135 is
+V.2 on the site, not the V.3 its place in the product list gives). Add
+those to `SITE_VERSIONS`, under the product's `idProduct`.
+
 Missing MEGA Dream ex reverse holos (see [MEGA Dream ex reverse holos](#mega-dream-ex-reverse-holos))
 each get their own line, from that print's own Cardmarket product in "MEGA
 Dream ex: Additionals" (colon included): the Energy reverse is V.1 and the Ball (or Team
@@ -662,11 +676,13 @@ Rocket) one V.2, e.g.
 ```
 
 Their prices are Cardmarket's reverse holo figures (`trend-holo` and so on).
-These lines come from `missing_prints.csv`, which wants_list.py reads by
-default (falling back to `missing_cards.csv` if it isn't there). For a list
-of just that set, use `--set M2a --out ~/PokemonData/cardmarket/m2a_wants.txt`; for
-only the reverse holos, add `--additionals-only`; to leave them out, add
-`--exclude-additionals`.
+These lines come from `missing_prints.csv`, which wants_list.py reads with
+`--additionals-only`. Otherwise it reads `missing_cards.csv`, so the list
+holds the same cards as the report, one line each, and no reverse holos.
+For every print of every missing card in one list, reverses included, pass
+`~/PokemonData/missing_prints.csv` as the file; add `--exclude-additionals`
+to that to leave the reverses out but keep each normal print you're
+missing, even of a card you have a reverse of.
 
 ## Cards on order (ordered.txt)
 

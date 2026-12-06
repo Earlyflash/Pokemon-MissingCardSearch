@@ -2,9 +2,9 @@
 """
 Cardmarket Wants List Export
 ----------------------------
-Turns the missing cards written by missing_cards.py (its missing_prints.csv,
-which lists MEGA Dream ex's reverse holos print by print, its
-missing_cards.csv, or the file from its --json flag) into a text list for Cardmarket's
+Turns the missing cards written by missing_cards.py (its missing_cards.csv,
+the cards its report lists; its missing_prints.csv, which lists MEGA Dream
+ex's reverse holos print by print; or the file from its --json flag) into a text list for Cardmarket's
 "Add Deck List" box on a wants list, so every missing card can be added to
 one wants list in a single paste.
 
@@ -25,10 +25,11 @@ filtered by price, e.g. leave out every card worth more than £20.
 
 Usage examples:
 
-  python wants_list.py missing_cards.csv
+  python wants_list.py
+  python wants_list.py --additionals-only --out additionals_wants.txt
   python wants_list.py missing.json --max-price 20 --out cheap_wants.txt
   python wants_list.py missing.json --set "Abyss Eye" --min-price 1
-  python wants_list.py --split-sets --exclude-additionals
+  python wants_list.py --split-sets
 
 Run `python wants_list.py --help` for the full flag list.
 """
@@ -69,6 +70,28 @@ PENNY = Decimal("0.01")
 # missing_cards.py's print-by-print list, written next to missing_cards.csv.
 DEFAULT_MISSING_PRINTS = data_path("missing_prints.csv")
 PRICE_FIELDS = ("trend", "low", "avg", "avg7", "avg30")
+# Cards whose abilities or attacks Cardmarket's site has renamed (to the
+# official English names, when Delta Reign came out) but its product list
+# download hasn't, by idMetacard, as the site names them. The deck list box
+# only matches the site's names: "Mega Golisopod ex Finishing Blow
+# Quatro-Hold (V.2) (Storm Emeralda)" isn't added, "... Quadruple Hold ..."
+# is. Not every card with a new English name was renamed (Mega Zeraora ex
+# is still "Thunder Fist"), so add a card here when its line comes back
+# not added, with the name on its Cardmarket page.
+RENAMED_CARDS = {
+    466177: "Mega Golisopod ex [Finishing Blow | Quadruple Hold]",
+    466192: "Raikou ex [Thunder-Clad | Power Rush]",
+    466200: "Mega Golurk ex [Restricted Activation | Goliath's Punch]",
+    466225: "Mega Rayquaza ex [Ruler's Roar | Storm Emerald]",
+}
+# Products whose version on Cardmarket's site isn't their place in idProduct
+# order, by idProduct. The box ignores a version it doesn't know and adds
+# the card's first print instead: 30th Celebration JP's Mew ex #135 is the
+# third Mew ex in the product list but V.2 on its page
+# (cardmarket.com/en/Pokemon/Products/Singles/30th-Celebration-JP/Mew-ex-V2-m6a135),
+# so "(V.3)" added #057. Storm Emeralda's Mega Rayquaza ex #113 is fourth
+# but V.3 (.../Storm-Emeralda/Mega-Rayquaza-ex-V3-m6113).
+SITE_VERSIONS = {907900: 2, 900146: 3}
 
 
 def deck_list_name(product_name):
@@ -119,13 +142,24 @@ def deck_list_line_name(product, version=None, expansion=None):
     parts = [deck_list_name((product or {}).get("name"))]
     if not parts[0]:
         return None
-    if expansion and expansion.casefold() in parts[0].casefold():
+    if expansion and _names_expansion(product["name"], expansion):
         parts[0] = " ".join(product["name"].split())
     if version:
         parts.append(f"(V.{version})")
     if expansion:
         parts.append(f"({expansion})")
     return " ".join(parts)
+
+
+def _names_expansion(product_name, expansion):
+    """Whether flattening the name would run its attacks into the expansion:
+    the expansion is in the name ("Roar of the Ruler | Storm Emeralda"), or
+    an attack is in the expansion's ("Ruler's Roar | Storm Emerald" in
+    Storm Emeralda)."""
+    exp = expansion.casefold()
+    bracketed = re.findall(r"\[([^\]]*)\]", product_name)
+    attacks = [a.strip().casefold() for b in bracketed for a in b.split("|")]
+    return exp in product_name.casefold() or any(a and a in exp for a in attacks)
 
 
 def card_price(row, field, rate, reverse=False):
@@ -182,9 +216,10 @@ def build_rows(groups, pids, products, nonsingles, guide, field, rate):
     (None if it has no Cardmarket product) and its converted price. A set
     Cardmarket's sealed products don't name falls back to the set name in
     the missing cards file. Products TCGdex links to the wrong print (see
-    product_fixes) are swapped for the right ones."""
+    product_fixes) are swapped for the right ones, and cards in
+    RENAMED_CARDS get their names from there."""
     by_id = {p["idProduct"]: p for p in products if p.get("idProduct") is not None}
-    expansions, numbered = expansion_names(nonsingles), versions(by_id.values())
+    expansions, numbered = expansion_names(nonsingles), {**versions(by_id.values()), **SITE_VERSIONS}
     fixes = {}
     rows = []
     for set_entry, cards in groups:
@@ -195,6 +230,8 @@ def build_rows(groups, pids, products, nonsingles, guide, field, rate):
             pid = pids.get((c.card_id, c.finish))
             pid = fixes[lang].get(pid, pid)
             product = by_id.get(pid)
+            if product and product.get("idMetacard") in RENAMED_CARDS:
+                product = {**product, "name": RENAMED_CARDS[product["idMetacard"]]}
             expansion = product and (expansions.get(product.get("idExpansion"))
                                      or set_entry["set_name"])
             rows.append({
@@ -311,12 +348,11 @@ def build_arg_parser():
     p = argparse.ArgumentParser(
         description="Write missing cards as a list to paste into Cardmarket's wants list "
                     "\"Add Deck List\" box.")
-    p.add_argument("missing_file", nargs="?", default=DEFAULT_MISSING_PRINTS,
-                   metavar="MISSING_FILE",
-                   help="missing_prints.csv (each missing print, MEGA Dream ex reverse holos "
-                        "included), missing_cards.csv, or the JSON written by missing_cards.py "
-                        "--json (default: missing_prints.csv in ~/PokemonData, or "
-                        "missing_cards.csv if there's none).")
+    p.add_argument("missing_file", nargs="?", metavar="MISSING_FILE",
+                   help="missing_cards.csv, missing_prints.csv (each missing print, MEGA Dream "
+                        "ex reverse holos included) or the JSON written by missing_cards.py "
+                        "--json (default: missing_cards.csv in ~/PokemonData, the cards the "
+                        "report lists; with --additionals-only, missing_prints.csv).")
     p.add_argument("--out", default=data_path("cardmarket", "cardmarket_wants.txt"),
                    help="Text file to write the list to (default: %(default)s).")
     p.add_argument("--csv-out", metavar="FILE",
@@ -360,8 +396,8 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     args = build_arg_parser().parse_args(argv)
-    if args.missing_file == DEFAULT_MISSING_PRINTS and not os.path.isfile(args.missing_file):
-        args.missing_file = DEFAULT_MISSING
+    if args.missing_file is None:
+        args.missing_file = DEFAULT_MISSING_PRINTS if args.additionals_only else DEFAULT_MISSING
     currency = args.currency.upper()
     groups = load_missing(args.missing_file, args.sets)
     if args.additionals_only:

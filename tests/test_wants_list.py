@@ -146,6 +146,27 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(wants_list.deck_list_line_name(product, 4, "Mega Evolution"),
                          "Mega Rayquaza ex Roar of the Ruler Storm Emeralda (V.4) (Mega Evolution)")
 
+    def test_line_name_keeps_brackets_when_an_attack_is_in_the_expansion(self):
+        product = {"name": "Mega Rayquaza ex [Ruler's Roar | Storm Emerald]"}
+        self.assertEqual(wants_list.deck_list_line_name(product, 4, "Storm Emeralda"),
+                         "Mega Rayquaza ex [Ruler's Roar | Storm Emerald] (V.4) (Storm Emeralda)")
+
+    def test_renamed_card_takes_the_sites_name(self):
+        from marketplaces.base import MissingCard
+        products = [
+            {"idProduct": 899818, "name": "Mega Golisopod ex [Finishing Blow | Quatro-Hold]",
+             "idExpansion": 6636, "idMetacard": 466177},
+            {"idProduct": 900115, "name": "Mega Golisopod ex [Finishing Blow | Quatro-Hold]",
+             "idExpansion": 6636, "idMetacard": 466177},
+        ]
+        nonsingles = [{"name": "Storm Emeralda Booster", "idExpansion": 6636}]
+        c = MissingCard("M6-089", "M6", "Storm Emeralda", "089", "メガグソクムシャex", "Japanese", "ja")
+        [row] = wants_list.build_rows([({"set_name": "Storm Emeralda"}, [c])],
+                                      {("M6-089", None): 900115}, products, nonsingles,
+                                      {}, "trend", Decimal("1"))
+        self.assertEqual(row["line_name"],
+                         "Mega Golisopod ex Finishing Blow Quadruple Hold (V.2) (Storm Emeralda)")
+
     def test_card_price_converts_and_falls_back_to_low(self):
         rate = Decimal("0.85")
         self.assertEqual(wants_list.card_price({"trend": 10, "low": 1}, "trend", rate), Decimal("8.50"))

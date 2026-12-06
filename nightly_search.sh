@@ -59,8 +59,9 @@ if [ -n "$RARECANDY_PROFILE" ]; then
     rm -f "$EXPORT_OUT"
 fi
 # Keep the Cardmarket wants lists in the data folder's cardmarket/ in step
-# with the missing cards: the whole list, one per set, then just the MEGA
-# Dream ex reverse holos (additionals_wants.txt).
+# with the missing cards: the whole list and one per set, both the cards the
+# report lists (missing_cards.csv), then just the MEGA Dream ex reverse holos
+# (additionals_wants.txt, from missing_prints.csv).
 python3 wants_list.py >> "$LOG" 2>&1 || problem "wants_list.py failed (exit $?), so the Cardmarket wants list wasn't updated."
 python3 wants_list.py --split-sets >> "$LOG" 2>&1 || problem "wants_list.py --split-sets failed (exit $?), so the per-set Cardmarket wants lists weren't updated."
 python3 wants_list.py --additionals-only --out "$DATA_DIR/cardmarket/additionals_wants.txt" >> "$LOG" 2>&1 || problem "wants_list.py --additionals-only failed (exit $?), so the reverse holo wants list wasn't updated."
