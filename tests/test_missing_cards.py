@@ -113,7 +113,50 @@ def setUpModule():
                            os.path.join(_PRINTS_DIR.name, "rarities.json"))
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
+    # Cardmarket's product list comes from the tests' patched _fetch_json too.
+    patcher = patch.object(
+        missing_cards, "cardmarket_products",
+        lambda: missing_cards.binder_cover._fetch_json(missing_cards.PRODUCTS_URL))
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
     unittest.addModuleCleanup(_PRINTS_DIR.cleanup)
+
+
+# The real one, before setUpModule() patches it.
+cardmarket_products = missing_cards.cardmarket_products
+
+
+class CardmarketProductsTests(unittest.TestCase):
+    def setUp(self):
+        cache = tempfile.TemporaryDirectory()
+        self.addCleanup(cache.cleanup)
+        self.cache = cache.name
+        patcher = patch.object(missing_cards, "DEFAULT_PRICE_CACHE", self.cache)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_an_old_copy_is_rechecked_and_shared_with_the_wants_list(self):
+        body = json.dumps(CARDMARKET_PRODUCTS)
+        with patch.object(missing_cards.SearchContext, "_get",
+                          side_effect=[(200, body, {"ETag": '"v1"'}), (304, None, {})]) as get:
+            self.assertEqual(cardmarket_products(), CARDMARKET_PRODUCTS)
+            # As wants_list.py reads it: from the cache, with no request.
+            ctx = missing_cards.SearchContext(missing_cards.CARDMARKET, cache_dir=self.cache)
+            self.assertEqual(ctx.fetch(missing_cards.PRODUCTS_URL, as_json=True, timeout=120),
+                             CARDMARKET_PRODUCTS)
+            self.assertEqual(get.call_count, 1)
+            # The next night it's only asked whether it has changed.
+            path = ctx._cache_path(missing_cards.PRODUCTS_URL, {})
+            os.utime(path, (0, 0))
+            self.assertEqual(cardmarket_products(), CARDMARKET_PRODUCTS)
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(get.call_args.args[1], {"If-None-Match": '"v1"'})
+
+    def test_a_failed_download_gives_none(self):
+        with patch.object(missing_cards.SearchContext, "_get", side_effect=OSError("down")), \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertIsNone(cardmarket_products())
+        self.assertIn("down", out.getvalue())
 
 
 class NormalizeNumberTests(unittest.TestCase):

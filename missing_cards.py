@@ -46,6 +46,8 @@ DEFAULT_SESSION = data_path(".rarecandy-session.json")
 DEFAULT_NAMES_CACHE = data_path(".english_names.json")
 # Rarities already found, likewise.
 DEFAULT_RARITIES_CACHE = data_path(".rarities.json")
+# Where wants_list.py and price_search.py cache what they download.
+DEFAULT_PRICE_CACHE = data_path(".price_cache")
 
 if not os.path.isfile(os.path.join(BINDER_TOOL_DIR, "binder_cover.py")):
     sys.exit("vendor/pokemon-binder-cover-tool is empty -- run "
@@ -53,8 +55,9 @@ if not os.path.isfile(os.path.join(BINDER_TOOL_DIR, "binder_cover.py")):
 # binder_cover, with Pillow stood in for if it isn't installed.
 from vendor_binder import binder_cover  # noqa: E402
 from binder_cover import TCGDEX_BASE, TCGDEX_LANGS  # noqa: E402
-from marketplaces.base import FINISH_NORMAL, FINISHES, finish_key  # noqa: E402
-from marketplaces.cardmarket import card_variants, product_id  # noqa: E402
+from marketplaces.base import FINISH_NORMAL, FINISHES, SearchContext, finish_key  # noqa: E402
+from marketplaces.cardmarket import (PLUGIN as CARDMARKET, PRODUCTS_URL,  # noqa: E402
+                                     card_variants, product_id)
 from card_prices import SPARE_PRICES_NAME, prices_block, prices_for, read_spare_prices  # noqa: E402
 from rarity import BADGE_CSS, rarity_badge  # noqa: E402
 from spares_page import write_spares_html  # noqa: E402
@@ -97,14 +100,6 @@ JA_SERIES_NAMES = {
     "PCG": "PCG", "L": "Legend", "XY": "XY", "XYb": "XY BREAK", "SM": "Sun & Moon",
     "S": "Sword & Shield", "SV": "Scarlet & Violet", "M": "Mega Evolution",
 }
-
-# Cardmarket's public product list names every product in English, Japanese
-# prints included, and TCGdex's card records carry the Cardmarket product id.
-# Together they give an English name for cards TCGdex only has in Japanese
-# (or Chinese/Korean) -- the same route the Cardmarket marketplace plugin uses
-# for prices.
-CARDMARKET_PRODUCTS_URL = ("https://downloads.s3.cardmarket.com/productCatalog/productList/"
-                           "products_singles_6.json")
 
 
 # ------------------------------------------------------ RareCandy export --
@@ -364,12 +359,27 @@ def _read_names_cache(path):
         return {}
 
 
+def cardmarket_products():
+    """Cardmarket's public product list (~14 MB), or None if it can't be
+    read. It names every product in English, Japanese prints included, and
+    TCGdex's card records carry the Cardmarket product id, so together they
+    give an English name for cards TCGdex only has in Japanese (or
+    Chinese/Korean). It's kept in the cache wants_list.py and price_search.py
+    use, so it's only downloaded again when Cardmarket has changed it."""
+    try:
+        return SearchContext(CARDMARKET, cache_dir=DEFAULT_PRICE_CACHE).fetch(
+            PRODUCTS_URL, as_json=True, timeout=120)
+    except Exception as e:  # noqa: BLE001 -- names are optional, so carry on without
+        print(f"[warning] {PRODUCTS_URL}: {e}")
+        return None
+
+
 def add_english_names(results, cache_path=None, spares_only=()):
     """Set c["name_en"] on every missing card and spare in `results`, and on
     just the spares of those in `spares_only`. English-dataset cards already
     have it; for the rest it's looked up via each card's Cardmarket product
     (one TCGdex request per card, run concurrently, plus Cardmarket's product
-    list once). Cards it can't resolve are left with name_en None.
+    list: see cardmarket_products). Cards it can't resolve are left with name_en None.
 
     A card's name doesn't change, so names found are kept in `cache_path`
     (JSON, {"<lang>/<card id>": name}) and only cards not in it are looked
@@ -398,7 +408,7 @@ def add_english_names(results, cache_path=None, spares_only=()):
         return
 
     print(f"\n[names] Looking up English names for {len(todo)} card(s) via Cardmarket...")
-    products = binder_cover._fetch_json(CARDMARKET_PRODUCTS_URL)
+    products = cardmarket_products()
     if not products:
         print("[warning] Couldn't download Cardmarket's product list, so English names "
               "are left blank.")

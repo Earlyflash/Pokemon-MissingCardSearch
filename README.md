@@ -124,8 +124,9 @@ export takes a few minutes longer, as it opens each owned M2a card's page.
 TCGdex only has Japanese names for Japanese cards, so English names come
 from Cardmarket, which lists every card in English: each card's Cardmarket
 product id comes from TCGdex, and its name from Cardmarket's free daily
-product list (about 14 MB, downloaded once per run), plus one TCGdex request
-per missing card. Names found are kept in `~/PokemonData/.english_names.json`,
+product list (about 14 MB, kept in `~/PokemonData/.price_cache/` with the
+price search's downloads and only downloaded again when it has changed), plus
+one TCGdex request per missing card. Names found are kept in `~/PokemonData/.english_names.json`,
 so each card is only looked up once and later runs don't need TCGdex or
 Cardmarket for it. Cards TCGdex hasn't linked to a Cardmarket product yet,
 usually from very new sets, or that couldn't be fetched, are left blank and
