@@ -16,6 +16,7 @@ import gzip
 import hashlib
 import json
 import os
+import socket
 import sys
 import threading
 import time
@@ -160,6 +161,19 @@ RATE_LIMIT_WAIT = 30
 MAX_RATE_LIMIT_WAIT = 120
 MAX_MIN_INTERVAL = 10.0
 
+# Seconds to wait before each retry when the DNS server can't answer, as on
+# 2026-12-12 when a short outage failed 38 set searches in 8 shops. Each
+# plugin gets these waits once per outage, not once per page, so a long
+# outage can't hold the run up for hours.
+DNS_RETRY_WAITS = (10, 30, 60, 120)
+
+
+def dns_unavailable(error):
+    """True for "Temporary failure in name resolution": the DNS server didn't
+    answer, rather than answering that the site doesn't exist."""
+    reason = getattr(error, "reason", None)
+    return isinstance(reason, socket.gaierror) and reason.errno == socket.EAI_AGAIN
+
 
 # Seconds between requests across all of a rate group's plugins, at the
 # start of a run. 11 Shopify shops each asking once a second got 427 429s
@@ -237,6 +251,7 @@ class SearchContext:
         self._min_interval = plugin.min_interval
         self._retry_rate_limits = plugin.retry_rate_limits
         self._last_request = None
+        self._dns_retries = 0  # DNS_RETRY_WAITS used since a site last answered
         self._lock = threading.Lock()
         self._sleep = sleep
         self._clock = clock
@@ -258,7 +273,8 @@ class SearchContext:
         self._last_progress = clock()
 
     def log(self, msg):
-        print(f"[{self.plugin_id}] {msg}")
+        # One write, newline included, as plugins log in parallel.
+        print(f"[{self.plugin_id}] {msg}\n", end="")
 
     def progress(self, msg):
         """A status line for the person waiting, on stderr (None = sys.stderr
@@ -310,20 +326,23 @@ class SearchContext:
     def _get(self, url, headers, timeout, data=None, group=True):
         """(status, body text or None, response headers) for one paced GET
         (or a POST of `data`). 304 Not Modified comes back as a status rather
-        than an error, and a 429 is waited out and retried (unless the plugin
-        handles its own)."""
-        for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+        than an error, a 429 is waited out and retried (unless the plugin
+        handles its own), and so is a DNS outage (see DNS_RETRY_WAITS)."""
+        attempt = 0  # 429s so far
+        while True:
             self._pace(group)
             self.debug(f"{'POST' if data is not None else 'GET'} {url}")
             req = urllib.request.Request(url, data=data, headers={"User-Agent": "Pokemon-MissingCardSearch",
                                                        "Accept-Encoding": "gzip", **headers})
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    self._dns_retries = 0
                     raw = resp.read()
                     if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
                         raw = gzip.decompress(raw)
                     return resp.status, raw.decode(resp.headers.get_content_charset() or "utf-8"), resp.headers
             except urllib.error.HTTPError as e:
+                self._dns_retries = 0
                 if e.code == 304:
                     return 304, None, e.headers
                 if e.code != 429 or not self._retry_rate_limits or attempt == MAX_RATE_LIMIT_RETRIES:
@@ -339,6 +358,14 @@ class SearchContext:
                                 f"{self._group.rate_limited(wait):g}s apart")
                 self.progress(f"rate limited (429); waiting {wait:.0f}s, then spacing requests "
                               + spacing)
+                self._sleep(wait)
+                attempt += 1
+            except urllib.error.URLError as e:
+                if not dns_unavailable(e) or self._dns_retries >= len(DNS_RETRY_WAITS):
+                    raise
+                wait = DNS_RETRY_WAITS[self._dns_retries]
+                self._dns_retries += 1
+                self.progress(f"DNS lookup failed ({e.reason}); trying again in {wait}s")
                 self._sleep(wait)
 
     def fetch(self, url, headers=None, as_json=False, timeout=30, max_age=None):

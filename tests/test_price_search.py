@@ -4,6 +4,7 @@ import html.parser
 import io
 import json
 import os
+import socket
 import sys
 import tempfile
 import time
@@ -834,6 +835,49 @@ class SearchContextTests(unittest.TestCase):
         with patch("urllib.request.urlopen", urlopen), \
                 self.assertRaises(urllib.error.HTTPError):
             ctx.fetch("https://a.example/1")
+
+    @staticmethod
+    def dns_error(code=socket.EAI_AGAIN):
+        return urllib.error.URLError(socket.gaierror(code, "name resolution"))
+
+    def test_a_dns_outage_is_waited_out(self):
+        ctx = self.cached_ctx()
+        answers = [self.dns_error(), self.dns_error(), None, self.dns_error(), None]
+
+        def urlopen(req, timeout):
+            a = answers.pop(0)
+            if a:
+                raise a
+            return self.FakeResponse(b"{}")
+
+        with patch("urllib.request.urlopen", urlopen):
+            self.assertEqual(ctx.fetch("https://a.example/1", as_json=True), {})
+            ctx.post_json("https://a.example/2", {})
+        # An answer ends the outage, so the next one starts the waits again.
+        self.assertEqual([s for s in self.sleeps if s >= 10], [10, 30, 10])
+
+    def test_a_long_dns_outage_is_only_waited_out_once(self):
+        ctx = self.cached_ctx()
+
+        def urlopen(req, timeout):
+            raise self.dns_error()
+
+        with patch("urllib.request.urlopen", urlopen):
+            for n in range(3):
+                with self.assertRaises(urllib.error.URLError):
+                    ctx.fetch(f"https://a.example/{n}")
+        self.assertEqual([s for s in self.sleeps if s >= 10], [10, 30, 60, 120])
+
+    def test_a_site_that_doesnt_exist_isnt_retried(self):
+        ctx = self.cached_ctx()
+
+        def urlopen(req, timeout):
+            raise self.dns_error(socket.EAI_NONAME)
+
+        with patch("urllib.request.urlopen", urlopen), \
+                self.assertRaises(urllib.error.URLError):
+            ctx.fetch("https://a.example/1")
+        self.assertEqual(self.sleeps, [])
 
     def test_an_old_copy_is_used_when_the_site_cant_be_reached(self):
         ctx = self.cached_ctx(cache_ttl=0)

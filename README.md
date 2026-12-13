@@ -328,7 +328,9 @@ further apart for the rest of the run. Shopify counts one connection's
 requests across all its shops together, so the Shopify shops (all but
 DeckdHQ, R Adams, Midnight Cards, Cardmarket and PulseAPI) share one pace
 between them, one request a second in all, and a 429 to any of them holds
-all of them back and slows them down together; if a site can't be reached at all, an
+all of them back and slows them down together. If the DNS server stops
+answering, each marketplace waits and tries again for up to about 4 minutes
+(10s, 30s, 60s, then 120s). If a site can't be reached at all, an
 older cached copy is used and the progress line says so.
 
 When it's finished it prints a per-set summary (how many missing cards are for sale, and what
@@ -446,7 +448,8 @@ RARECANDY_PROFILE=Earlyflash
 
 If something goes wrong overnight, you get an email rather than a silent
 failure. That covers a step that fails (the code update, the RareCandy
-export, the order or arrived emails, the price search or the upload), and
+export, the order or arrived emails, the price search or the upload), any
+marketplace that couldn't search some of the sets (named with how many), and
 also a RareCandy login that has expired, so the export ran without the MEGA
 Dream ex finishes. Each problem is added to `nightly_problems.txt` in
 `~/PokemonData/logs`. At the end of the run, `alert_email.sh` emails the list with

@@ -17,8 +17,9 @@
 # CLOUDFLARE_API_TOKEN in the environment or the data folder's .env, the
 # pages are uploaded to Cloudflare Pages by publish.sh twice: before the
 # search (fresh missing cards and spares, last night's prices) and after it.
-# The log keeps its last LOG_LINES (default 20000) lines. Anything that fails, and a
-# RareCandy login that needs redoing, is noted in nightly_problems.txt and
+# The log keeps its last LOG_LINES (default 20000) lines. Anything that fails,
+# including single shops' set searches, and a RareCandy login that needs
+# redoing, is noted in nightly_problems.txt and
 # emailed to you at the end by alert_email.sh.
 DATA_DIR="${POKEMON_DATA_DIR:-$HOME/PokemonData}"
 LOG_DIR="$DATA_DIR/logs"
@@ -76,7 +77,21 @@ fi
 if [ -n "$publishing" ]; then
     ./publish.sh >> "$LOG" 2>&1 || problem "publish.sh failed before the search (exit $?)."
 fi
-python3 price_search.py --cache-ttl 0 >> "$LOG" 2>&1 || problem "price_search.py failed (exit $?)."
+# -u keeps its results and progress lines from being cut into each other.
+log_lines="$(wc -l < "$LOG")"
+python3 -u price_search.py --cache-ttl 0 >> "$LOG" 2>&1 || problem "price_search.py failed (exit $?)."
+search_log() { tail -n "+$((log_lines + 1))" "$LOG"; }
+# A shop whose searches fail doesn't fail the whole run, so look for them in
+# its summary ("  japan2uk: 11 offer(s), 4 set(s) failed") and in the line
+# for the spares' prices.
+failed="$(search_log | sed -n \
+    -e 's/^  \([a-z0-9_]*\): [0-9]* [a-z]*(s), \([0-9]*\) set(s) failed$/\1 (\2)/p' \
+    -e 's/^Wrote [0-9]* spare price(s) (\([0-9]*\) set(s) failed) to .*/spare prices (\1)/p' |
+    paste -sd, - | sed 's/,/, /g')"
+if [ -n "$failed" ]; then
+    reason="$(search_log | grep -m1 '^\[[a-z0-9_]*\] .*: search failed: ')"
+    problem "some set searches failed, so prices are missing from the pages. Sets failed per marketplace: $failed. First error: $reason"
+fi
 if [ -n "$publishing" ]; then
     ./publish.sh >> "$LOG" 2>&1 || problem "publish.sh failed (exit $?), so the pages online weren't updated."
 fi
