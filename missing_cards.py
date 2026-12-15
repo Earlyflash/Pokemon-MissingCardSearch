@@ -27,12 +27,14 @@ import concurrent.futures
 import csv
 import datetime
 import html
+import http.client
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 
 from data_dir import data_path, ensure_parent, pages_path
 
@@ -340,6 +342,67 @@ def fetch_card_list(set_id, language):
     return None, None, None
 
 
+# ------------------------------------------------------ Scrydex fallback --
+
+# TCGdex adds new Japanese sets weeks after release (M7 was out on
+# 2026-11-27 and still missing a fortnight later), but scrydex -- where
+# RareCandy's own card data comes from -- has them on release day. Its
+# expansion page lists every card; the slug before the code is ignored.
+SCRYDEX_SETS = "https://scrydex.com/pokemon/expansions/set"
+SCRYDEX_CARD = re.compile(
+    r'data-id="(?P<code>[a-z0-9.]+_ja)-(?P<num>[A-Za-z0-9]+)".*?'
+    r'<span class="text-body-12 text-white text-center">(?P<name>[^<]*)</span>', re.S)
+
+
+def _fetch_text(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "pokemon-missing-card-search/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.read().decode("utf-8")
+    except (OSError, http.client.HTTPException, UnicodeDecodeError):
+        return None
+
+
+def parse_scrydex_set(page, set_id):
+    """(cards, detail) in TCGdex's shape from a scrydex expansion page, or
+    (None, None). Cards get TCGdex-style ids ("M7-022") so ordered.txt keys
+    still match once TCGdex has the set, and their English name as both
+    name and name_en (scrydex has no Japanese names). detail has cardCount,
+    releaseDate and serie where the page gives them."""
+    code = f"{set_id.lower()}_ja"
+    cards, seen = [], set()
+    for m in SCRYDEX_CARD.finditer(page or ""):
+        num = m.group("num").upper()
+        if m.group("code") != code or num in seen:
+            continue
+        seen.add(num)
+        local = f"{int(num):03d}" if num.isdigit() else num
+        name = re.sub(r"\s*#\S+$", "", html.unescape(m.group("name"))).strip()
+        cards.append({"id": f"{set_id}-{local}", "localId": local, "name": name,
+                      "name_en": name or None})
+    if not cards:
+        return None, None
+    detail = {"cardCount": {"total": len(cards)}}
+    info = re.search(r'"series":"(?P<series>[^"]*)","code":"' + re.escape(set_id)
+                     + r'","total":(?P<total>\d+),"printed_total":(?P<official>\d+)'
+                     r'.*?"release_date":"(?P<date>[\d/]+)"', html.unescape(page))
+    if info:
+        detail["cardCount"]["official"] = int(info["official"])
+        detail["releaseDate"] = info["date"].replace("/", "-")
+        detail["serie"] = {"name": info["series"]}
+    return cards, detail
+
+
+def fetch_scrydex_list(set_id, language):
+    """The card list from scrydex, for a Japanese set TCGdex doesn't have
+    yet. Returns (cards, "ja", detail) or (None, None, None)."""
+    if language.lower() != "japanese":
+        return None, None, None
+    cards, detail = parse_scrydex_set(
+        _fetch_text(f"{SCRYDEX_SETS}/{set_id.lower()}_ja"), set_id)
+    return (cards, "ja", detail) if cards else (None, None, None)
+
+
 # ------------------------------------------------------- English names --
 
 def _cardmarket_base_name(name):
@@ -391,7 +454,8 @@ def add_english_names(results, cache_path=None, spares_only=()):
              for c in [*r["missing"], *r.get("prints", ()), *r.get("spares", ())]]
     cards += [(r, c) for r in spares_only for c in r.get("spares", ())]
     for r, c in cards:
-        if r["tcgdex_lang"] == "en":
+        if r["tcgdex_lang"] == "en" or r.get("source") == "scrydex":
+            # scrydex's names are English already (see parse_scrydex_set).
             c["name_en"] = c.get("name")
         else:
             c["name_en"] = None
@@ -457,7 +521,8 @@ def add_rarities(results, cache_path=None, spares_only=()):
     for r, c in seen:
         key = (r["tcgdex_lang"], c.get("id"))
         c["rarity"] = cache.get("/".join(key))
-        if c["rarity"] or not c.get("id"):
+        # TCGdex has no cards for a set scrydex stood in for.
+        if c["rarity"] or not c.get("id") or r.get("source") == "scrydex":
             continue
         if key not in cards:
             todo.append(key)
@@ -570,10 +635,17 @@ def find_missing(owned, set_map, finishes=None, copies=None):
             unmatched.append((set_name, language, reason))
             continue
         cards, lang_used, detail = fetch_card_list(set_id, language)
+        source = "tcgdex"
+        if not cards:
+            cards, lang_used, detail = fetch_scrydex_list(set_id, language)
+            source = "scrydex"
+            if cards:
+                print(f"[set] TCGdex has no {language} card list for '{set_id}' yet, "
+                      f"so using scrydex's ({len(cards)} cards).")
         if not cards:
             unmatched.append((set_name, language,
-                              f"matched TCGdex set '{set_id}', but TCGdex has no {language} "
-                              "card list for it"))
+                              f"matched TCGdex set '{set_id}', but neither TCGdex nor "
+                              f"scrydex has a {language} card list for it"))
             continue
 
         listed = {normalize_number(c.get("localId")): c for c in cards}
@@ -616,7 +688,7 @@ def find_missing(owned, set_map, finishes=None, copies=None):
             "missing": missing, "prints": by_print, "unknown_owned": unknown,
             "card_keys": keys, "series": series_name(detail, lang_used),
             "released": detail.get("releaseDate") or "",
-            "spares": spares,
+            "spares": spares, "source": source,
         })
     return results, unmatched
 

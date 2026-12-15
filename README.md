@@ -4,6 +4,11 @@ Lists the Pokémon TCG cards you're **missing from each set you collect**, by
 comparing your [RareCandy](https://rarecandy.com) portfolio against the full
 card list for each set on [TCGdex](https://tcgdex.dev).
 
+New Japanese sets usually reach TCGdex weeks after release, so until a set
+is there its card list is read from [scrydex](https://scrydex.com) instead
+(English card names, no rarities). TCGdex takes over by itself once it has
+the set.
+
 It builds on two existing tools rather than re-implementing them, both
 vendored as git submodules under `vendor/`:
 

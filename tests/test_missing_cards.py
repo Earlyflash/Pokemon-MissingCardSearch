@@ -113,6 +113,10 @@ def setUpModule():
                            os.path.join(_PRINTS_DIR.name, "rarities.json"))
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
+    # No test reaches scrydex unless it patches _fetch_text itself.
+    patcher = patch.object(missing_cards, "_fetch_text", return_value=None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
     # Cardmarket's product list comes from the tests' patched _fetch_json too.
     patcher = patch.object(
         missing_cards, "cardmarket_products",
@@ -439,7 +443,8 @@ class FindMissingTests(unittest.TestCase):
         self.assertEqual(results, [])
         self.assertEqual(unmatched, [(
             "Mega Evolution", "Japanese",
-            "matched TCGdex set 'me01', but TCGdex has no Japanese card list for it")])
+            "matched TCGdex set 'me01', but neither TCGdex nor scrydex has a Japanese "
+            "card list for it")])
 
     @patch("binder_cover._fetch_json", side_effect=fake_fetch)
     def test_other_western_languages_use_english_list(self, _):
@@ -447,6 +452,57 @@ class FindMissingTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             results, _ = missing_cards.find_missing(owned, {})
         self.assertEqual(results[0]["tcgdex_lang"], "en")
+
+
+SCRYDEX_PAGE = """
+<div data-controller="x" data-x-value="{&quot;series&quot;:&quot;Mega Evolution&quot;,&quot;code&quot;:&quot;M7&quot;,&quot;total&quot;:3,&quot;printed_total&quot;:2,&quot;language&quot;:&quot;Japanese&quot;,&quot;release_date&quot;:&quot;2026/11/27&quot;}"></div>
+<a href="/pokemon/cards/bellsprout/m7_ja-1"><div class="card" data-id="m7_ja-1"><img src="https://images.scrydex.com/pokemon/m7_ja-1/medium" /><div><span class="text-body-12 text-white text-center">Bellsprout #1</span></div></div></a>
+<a href="/pokemon/cards/x/m7_ja-2"><div class="card" data-id="m7_ja-2"><div><span class="text-body-12 text-white text-center">Korrina&#39;s Seriousness #2</span></div></div></a>
+<a href="/pokemon/cards/x/m7_ja-3"><div class="card" data-id="m7_ja-3"><div><span class="text-body-12 text-white text-center">Mega Lucario Z ex #3</span></div></div></a>
+<a href="/pokemon/cards/x/m7_ja-3"><div class="card" data-id="m7_ja-3"><div><span class="text-body-12 text-white text-center">Mega Lucario Z ex #3</span></div></div></a>
+"""
+
+
+class ScrydexFallbackTests(unittest.TestCase):
+    """A Japanese set TCGdex doesn't have yet is read from scrydex."""
+
+    def test_parses_cards_in_tcgdex_shape(self):
+        cards, detail = missing_cards.parse_scrydex_set(SCRYDEX_PAGE, "M7")
+        self.assertEqual([(c["id"], c["localId"], c["name"]) for c in cards], [
+            ("M7-001", "001", "Bellsprout"), ("M7-002", "002", "Korrina's Seriousness"),
+            ("M7-003", "003", "Mega Lucario Z ex")])
+        self.assertEqual(detail, {"cardCount": {"total": 3, "official": 2},
+                                  "releaseDate": "2026-11-27",
+                                  "serie": {"name": "Mega Evolution"}})
+
+    def test_no_cards_is_none(self):
+        self.assertEqual(missing_cards.parse_scrydex_set("<html></html>", "M7"), (None, None))
+        self.assertEqual(missing_cards.parse_scrydex_set(None, "M7"), (None, None))
+
+    @patch("binder_cover._fetch_json", return_value=None)
+    def test_find_missing_falls_back_for_japanese_only(self, _):
+        owned = {("Aura Seeker", "Japanese"): {"1"}, ("Aura Seeker", "English"): {"1"}}
+        with patch.object(missing_cards, "_fetch_text", return_value=SCRYDEX_PAGE) as fetch, \
+                redirect_stdout(io.StringIO()):
+            results, unmatched = missing_cards.find_missing(owned, {"any": {"aura seeker": "M7"}})
+        fetch.assert_called_once_with(f"{missing_cards.SCRYDEX_SETS}/m7_ja")
+        r, = results
+        self.assertEqual((r["language"], r["source"], r["tcgdex_lang"], r["total"]),
+                         ("Japanese", "scrydex", "ja", 3))
+        self.assertEqual([c["id"] for c in r["missing"]], ["M7-002", "M7-003"])
+        self.assertEqual((r["series"], r["released"]), ("Mega Evolution", "2026-11-27"))
+        self.assertEqual([u[:2] for u in unmatched], [("Aura Seeker", "English")])
+
+    @patch("binder_cover._fetch_json")
+    def test_scrydex_cards_skip_tcgdex_name_and_rarity_lookups(self, fetch):
+        cards, _ = missing_cards.parse_scrydex_set(SCRYDEX_PAGE, "M7")
+        r = {"tcgdex_lang": "ja", "source": "scrydex", "missing": cards}
+        with redirect_stdout(io.StringIO()):
+            missing_cards.add_english_names([r])
+            missing_cards.add_rarities([r])
+        fetch.assert_not_called()
+        self.assertEqual(cards[1]["name_en"], "Korrina's Seriousness")
+        self.assertIsNone(cards[1]["rarity"])
 
 
 class RunExporterTests(unittest.TestCase):
