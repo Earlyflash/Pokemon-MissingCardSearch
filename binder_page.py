@@ -723,7 +723,9 @@ SCRIPT = r"""
     animating = true;
     const ss = slotEls(), bookBox = book.getBoundingClientRect();
     // Spread, forward: the right page turns over onto the left. Back: the
-    // left page turns onto the right. One page: it turns away to the left.
+    // left page turns onto the right. One page: it turns away to the left
+    // about the rings, and back is that in reverse: the page before swings in
+    // from the left, over the one showing.
     const turning = single() ? ss[0] : dir > 0 ? ss[1] : ss[0];
     const box = turning.getBoundingClientRect();
     const flap = document.createElement('div');
@@ -734,14 +736,20 @@ SCRIPT = r"""
     // page lands exactly on the one it covers, not the width of the spine short.
     const spine = single() ? 0 : ss[1].getBoundingClientRect().left - ss[0].getBoundingClientRect().right;
     // The turning page shows `front` until it's edge on, then `back`
-    // (mirrored back, as the flap is), which lands in `slot`.
-    let front, back, slot = null, angle;
-    if (single()) {
-      flap.style.transformOrigin = dir > 0 ? 'left center' : 'right center';
+    // which lands in `slot`.
+    let front, back, slot = null, angle, start = 0;
+    if (single() && dir < 0) {
+      flap.style.transformOrigin = 'left center';
+      front = page(-1);
+      back = page(dest[0]);
+      slot = ss[0];
+      start = -180; angle = 0;
+    } else if (single()) {
+      flap.style.transformOrigin = 'left center';
       front = page(from[0]);
       back = page(-1);
       setSlot(ss[0], dest[0]);
-      angle = dir > 0 ? -180 : 180;
+      angle = -180;
     } else if (dir > 0) {
       flap.style.transformOrigin = `${-spine / 2}px 50%`;
       front = page(from[1]);
@@ -758,7 +766,9 @@ SCRIPT = r"""
       angle = 180;
     }
     const face = document.createElement('div');
-    face.className = 'face';
+    // Past edge on, the flap is mirrored, so what it shows is mirrored back.
+    face.className = start ? 'face back' : 'face';
+    if (start) flap.style.transform = `rotateY(${start}deg)`;
     face.appendChild(front);
     flap.appendChild(face);
     book.appendChild(flap);
@@ -776,7 +786,7 @@ SCRIPT = r"""
     const next = () => {
       stage++;
       if (stage === 1) {
-        face.className = 'face back';
+        face.className = start ? 'face' : 'face back';
         face.replaceChildren(back);
         half(angle, 'ease-out');
       } else if (stage === 2) {
@@ -789,7 +799,7 @@ SCRIPT = r"""
       }
     };
     flap.addEventListener('transitionend', e => { if (e.target === flap && e.propertyName === 'transform') next(); });
-    requestAnimationFrame(() => requestAnimationFrame(() => half(angle / 2, 'ease-in')));
+    requestAnimationFrame(() => requestAnimationFrame(() => half((start + angle) / 2, 'ease-in')));
   }
 
 
