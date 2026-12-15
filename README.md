@@ -122,7 +122,10 @@ python missing_cards.py --profile Earlyflash --headful
 
 That opens a browser window to log in to RareCandy, and the login is kept in
 `~/PokemonData/.rarecandy-session.json` for later runs, overnight ones
-included. Without a login, or if it has expired, the export runs without
+included. It lasts 7 days and each run renews it for another 7, so you only
+need to log in again after a week without a run, or when RareCandy stops
+renewing it (perhaps 30 days after logging in, when its refresh token is
+dated to run out). Without a login, or if it has expired, the export runs without
 finishes and `missing_prints.csv` lists M2a by card too. With finishes, the
 export takes a few minutes longer, as it opens each owned M2a card's page.
 
