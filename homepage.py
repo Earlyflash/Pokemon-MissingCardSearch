@@ -3,7 +3,8 @@
 Homepage (index.html)
 ---------------------
 The front page publish.sh uploads with the other pages: a big tile for each
-of them (Missing cards, Prices, Binders, Spares) with its headline numbers and a fan
+of them (Missing cards, Prices, Binders, Spares,
+Distribution) with its headline numbers and a fan
 of card pictures, read from the files the nightly run leaves in
 ~/PokemonData (or $POKEMON_DATA_DIR):
 
@@ -16,11 +17,12 @@ of card pictures, read from the files the nightly run leaves in
     instead of cards, the fan is the newest three sets' binders, closed, as binder.html draws them.
   * Spares: spares.csv and spare_prices.csv, as spares.html counts them
     (bulk left out of the worth), and the most valuable spares' pictures.
+  * Distribution: distribution.csv; a bar per rarity instead of pictures.
 
 A page that isn't there is left off, and any number that can't be worked
 out is just not shown.
 
-  python homepage.py --out index.html missing_cards.html price_table.html binder.html spares.html
+  python homepage.py --out index.html missing_cards.html price_table.html binder.html spares.html distribution.html
 """
 import argparse
 import csv
@@ -34,6 +36,8 @@ from decimal import Decimal, InvalidOperation
 from binder_page import PAGE_NAME as BINDER_PAGE, PICTURE_SUFFIXES
 from card_prices import GUIDE_NAME, OFFERS_NAME, SPARE_PRICES_NAME, read_spare_prices
 from data_dir import DATA_DIR, ensure_parent, pages_path
+from distribution_page import CSV_NAME as DISTRIBUTION_NAME, read_distribution, table
+from rarity import BADGE_CSS
 from spares_page import SPARES_NAME, read_spares, spare_rows
 
 MISSING_NAME = "missing_cards.csv"
@@ -47,6 +51,8 @@ PAGES = {
                     "pockets and what's still to fill.", "#7c5cff"),
     "spares.html": ("Trading", "Spares", "Cards you own more than once, priced to trade or sell.",
                     "#1a7fd4"),
+    "distribution.html": ("Collection", "Distribution", "Every set with a card in the collection, "
+                          "and how many of each rarity.", "#d0487e"),
 }
 # Missing cards the picture sites only have a card back for (M6a's red, green
 # and blue Mews): still counted, but not in the tiles' pictures.
@@ -121,10 +127,22 @@ def _top(ids, value, pictures, n=3):
     return [pictures[i] for i in ranked if pictures.get(i)][:n]
 
 
+def _bars(rows, n=7):
+    """A small bar chart of the `n` most owned rarities."""
+    columns, sets = table(rows)
+    columns = [(c[0], c[3], c[4]) for c in columns]
+    counts = {code: sum(s["counts"].get(code, (0, 0))[0] for s in sets) for code, _, _ in columns}
+    top = sorted((c for c in columns if c[2]), key=lambda c: -counts[c[0]])[:n]
+    most = max((counts[c[0]] for c in top), default=1)
+    return "".join(
+        f'<div><i class="rarity r-{colour}" style="height: {max(4, 150 * counts[code] // most)}px">'
+        f'</i>{html.escape(code)}</div>' for code, _, colour in columns if (code, _, colour) in top)
+
+
 def gather(folder):
     """{page: (big number, its label, smaller line, [picture URLs])} for
     the pages whose files are there. The binder page has _cover's tuples in
-    place of picture URLs."""
+    place of picture URLs, and the distribution page _bars' HTML."""
     pulse, pictures = _pulse(folder), _pictures(folder)
     out = {}
     missing = _rows(os.path.join(folder, MISSING_NAME))
@@ -163,6 +181,11 @@ def gather(folder):
         out["spares.html"] = (copies, "spare copies",
                               f"of {len(rows)} card(s)" + (f" · worth £{worth:,.0f} without bulk"
                                                            if worth else ""), pics)
+    rows = read_distribution(os.path.join(folder, DISTRIBUTION_NAME))
+    if rows:
+        sets = {(r["Set Name"], r["Language"]) for r in rows}
+        out["distribution.html"] = (sum(int(r["Copies"]) for r in rows), "cards owned",
+                                    f"from {len(sets)} set(s)", _bars(rows))
     return out
 
 
@@ -232,6 +255,9 @@ a.tile:hover .fan > :nth-child(3) { transform: translateX(-50%) rotate(19deg) tr
 .cover .name { position: relative; z-index: 3; text-shadow: 0 1px 4px rgba(0, 0, 0, .7); }
 .cover .logo { display: block; width: 100%; max-height: 46px; object-fit: contain;
                filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6)); }
+.bars { position: relative; height: 200px; display: flex; align-items: flex-end; gap: 8px; }
+.bars div { flex: 1; text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+.bars .rarity { display: block; padding: 0; margin-bottom: 6px; border-radius: 6px 6px 2px 2px; cursor: inherit; }
 footer { margin-top: 30px; color: var(--muted); font-size: 13px; text-align: center; }
 @media (max-width: 720px) {
   main { padding-top: 32px; }
@@ -275,19 +301,20 @@ def write_homepage(pages, path, folder=DATA_DIR):
         big, label, line, pics = stats.get(page, (None, "", "", []))
         numbers = (f'<div class="big"><b>{big:,}</b><span>{e(label)}</span></div>'
                    f'<div class="line">{e(line)}</div>' if big is not None else "")
-        fan = "".join(_cover_html(*p) if isinstance(p, tuple) else
+        bars = isinstance(pics, str)
+        fan = pics if bars else "".join(_cover_html(*p) if isinstance(p, tuple) else
                       f'<img src="{e(p)}" alt="" '
                       "onerror=\"this.className='broken'\">" for p in pics)
         tiles.append(
             f'<a class="tile" href="{e(page)}" style="--c: {colour}">'
             f'<div class="text"><span class="label">{e(kind)}</span><h2>{e(title)}</h2>'
             f'<p class="blurb">{e(blurb)}</p>{numbers}</div>'
-            f'<div class="fan">{fan}</div></a>')
+            f'<div class="{"bars" if bars else "fan"}"{" aria-hidden=true" if bars else ""}>{fan}</div></a>')
     now = datetime.datetime.now()
     page = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{e(TITLE)}</title><style>{STYLE}</style></head><body><main>'
+        f'<title>{e(TITLE)}</title><style>{BADGE_CSS}{STYLE}</style></head><body><main>'
         f'<header>{BALL}<div><h1>{e(TITLE)}</h1>'
         f'<p>Updated {now:%A %d %B, %H:%M}</p></div></header>'
         f'<div class="tiles">{"".join(tiles)}</div>'

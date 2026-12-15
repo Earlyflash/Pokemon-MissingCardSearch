@@ -34,6 +34,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.parse
 import urllib.request
 
 from data_dir import data_path, ensure_parent, pages_path
@@ -61,9 +63,13 @@ from marketplaces.base import FINISH_NORMAL, FINISHES, SearchContext, finish_key
 from marketplaces.cardmarket import (PLUGIN as CARDMARKET, PRODUCTS_URL,  # noqa: E402
                                      card_variants, product_id)
 from card_prices import SPARE_PRICES_NAME, prices_block, prices_for, cache_reverse_pictures, read_spare_prices  # noqa: E402
-from rarity import BADGE_CSS, rarity_badge  # noqa: E402
+from rarity import BADGE_CSS, rarity_badge, rarity_column  # noqa: E402
 from spares_page import LANGUAGE_CODES, write_spares_html  # noqa: E402
 from binder_page import PAGE_NAME as BINDER_HTML_NAME, PICTURE_SUFFIXES, WHOLE_PICTURE, write_binder_html  # noqa: E402
+from distribution_page import (CARDS_NAME as DISTRIBUTION_CARDS_NAME,  # noqa: E402
+                               COLUMNS as DISTRIBUTION_COLUMNS, CSV_NAME as DISTRIBUTION_NAME,
+                               PAGE_NAME as DISTRIBUTION_HTML_NAME, SET_RARITIES_NAME,
+                               build as build_distribution)
 import site_nav  # noqa: E402
 from ordered import card_key, default_arrived_path, prune_arrived, read_ordered_shops  # noqa: E402
 
@@ -518,9 +524,19 @@ def add_english_names(results, cache_path=None, spares_only=()):
 
 # ------------------------------------------------------------ rarities --
 
-def add_rarities(results, cache_path=None, spares_only=()):
-    """Set c["rarity"] on every missing card and spare in `results`, and on
-    just the spares of those in `spares_only`: TCGdex's name for it
+def unrated_cards(results, rarities):
+    """[(result, card)] for the owned cards the export gives no rarity
+    (`rarities` is read_owned's), for add_rarities."""
+    return [(r, c) for r in results for c in r.get("cards", ())
+            for number in [normalize_number(c.get("localId"))]
+            if number in r["owned_numbers"]
+            and not rarities.get((r["set_name"], r["language"]), {}).get(number)]
+
+
+def add_rarities(results, cache_path=None, spares_only=(), also=()):
+    """Set c["rarity"] on every missing card and spare in `results`, on
+    just the spares of those in `spares_only`, and on the cards in `also`
+    (see unrated_cards): TCGdex's name for it
     ("Common", "Special illustration rare", ...), or None where TCGdex
     hasn't given the card one (common in Japanese sets). TCGdex's set
     listing doesn't carry rarity, so it's one request per card, run
@@ -531,6 +547,7 @@ def add_rarities(results, cache_path=None, spares_only=()):
     todo, cards = [], {}
     seen = [(r, c) for r in results for c in [*r["missing"], *r.get("spares", ())]]
     seen += [(r, c) for r in spares_only for c in r.get("spares", ())]
+    seen += also
     for r, c in seen:
         key = (r["tcgdex_lang"], c.get("id"))
         c["rarity"] = cache.get("/".join(key))
@@ -841,6 +858,168 @@ def write_binder_cards_csv(results, path):
                             c.get("name", ""), c.get("id", ""), c.get("name_en") or ""])
                 n += 1
     return n
+
+
+# (set id, Japanese release date) for Japanese sets whose name find_missing
+# can't match to a Japanese list, for the distribution page's order. Dates
+# are TCGdex's, except for the three with no id, which it doesn't have
+# (Bulbapedia's).
+JA_RELEASES = {
+    "Mega Evolution Promos": ("M-P", "2025-07-28"),
+    "White Flare": ("SV11W", "2025-06-06"),
+    "Glory of Team Rocket": ("SV10", "2025-04-18"),
+    "Wild Force": ("SV5K", "2024-01-26"),
+    "Ruler of the Black Flame": ("SV3", "2023-07-28"),
+    "Triplet Beat": ("SV1a", "2023-03-10"),
+    "Thunder Knuckle": ("BW8b", "2012-12-14"),
+    "Bonds to the End of Time": ("", "2008-12-26"),
+    "Moonlit Pursuit": ("", "2007-10-26"),
+    "Diamond & Pearl Promos": ("", "2006-12-01"),
+    "Split Earth": ("E4", "2002-08-23"),
+    "Gold, Silver, to a New World...": ("neo1", "2000-02-04"),
+}
+
+
+def set_release(set_name, language, set_map):
+    """(set id, release date) for a set find_missing couldn't check: from JA_RELEASES, or whichever TCGdex
+    dataset has the set. Blank where not known."""
+    if language.lower() == "japanese" and set_name in JA_RELEASES:
+        return JA_RELEASES[set_name]
+    set_id = resolve_set_id(set_name, language, set_map)
+    if not set_id:
+        return "", ""
+    own = tcgdex_langs_for(language)
+    for lang in (*own, *(x for x in TCGDEX_LANGS if x not in own)):
+        detail = binder_cover._fetch_json(f"{TCGDEX_BASE}/{lang}/sets/{set_id}")
+        if detail:
+            return set_id, detail.get("releaseDate") or ""
+    return set_id, ""
+
+
+def read_cards(csv_path):
+    """Every card in the export, also those read_owned can't match to a set
+    list: {(set_name, language): {number, or name if it has none: [rarity
+    code or "", copies, name]}}. Sealed products, which have neither a number nor
+    a rarity, are left out; so do some Energy cards, which aren't."""
+    sets = {}
+    with open(csv_path, newline="", encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            set_name = (row.get("Set Name") or "").strip()
+            name = (row.get("Product Name") or "").strip()
+            rarity = (row.get("Rarity") or "").strip()
+            number = normalize_number(row.get("Card Number")) or basic_energy_number(name)
+            if not set_name or not (number or rarity or name.lower().endswith(" energy")):
+                continue
+            try:
+                quantity = int(float(row.get("Quantity") or 1))
+            except ValueError:
+                quantity = 1
+            if quantity <= 0:
+                continue
+            language = (row.get("Language") or "").strip() or "English"
+            card = sets.setdefault((set_name, language), {}).setdefault(number or name, ["", 0, name])
+            card[0] = card[0] or rarity
+            card[1] += quantity
+    return sets
+
+
+def relabel_english(cards, set_map):
+    """`cards` (see read_cards) with Japanese cards from sets that only came
+    out in English counted as English. RareCandyExporter takes a card's
+    language from its picture, and calls it Japanese if it can't tell."""
+    out = {}
+    for (set_name, language), owned in cards.items():
+        if (language.lower() == "japanese" and set_name not in JA_RELEASES
+                and not mapped_code(set_map, set_name, language)
+                and not _exact_match(set_name, "name", ("ja",))
+                and _exact_match(set_name, "name", ("en",))):
+            language = "English"
+        group = out.setdefault((set_name, language), {})
+        for number, (rarity, copies, name) in owned.items():
+            card = group.setdefault(number, ["", 0, name])
+            card[0] = card[0] or rarity
+            card[1] += copies
+    return out
+
+
+RARITY_SETS_DAYS = 7  # how long set_rarities' answers are kept
+
+
+def set_rarities(path):
+    """Write {"at": time, "ja": {set id: [rarity, ...]}, "en": ...} to
+    `path`: every rarity TCGdex gives any card of each set, so the
+    distribution page can tell one a set doesn't have from one with none
+    owned. It's one request per rarity, for every set at once, and only done
+    again after RARITY_SETS_DAYS."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            if time.time() - json.load(f)["at"] < RARITY_SETS_DAYS * 86400:
+                return
+    except (OSError, ValueError, KeyError):
+        pass
+    todo = [(lang, name) for lang in ("ja", "en")
+            for name in binder_cover._fetch_json(f"{TCGDEX_BASE}/{lang}/rarities") or ()]
+
+    def fetch(key):
+        return key, binder_cover._fetch_json(
+            f"{TCGDEX_BASE}/{key[0]}/cards?rarity=eq:{urllib.parse.quote(key[1])}")
+
+    found = {"ja": {}, "en": {}}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        for (lang, name), cards in pool.map(fetch, todo):
+            if cards is None:
+                print("[rarity] TCGdex couldn't list every rarity's cards, so which rarities each "
+                      "set has will be tried again next run.")
+                return
+            for c in cards:
+                names = found[lang].setdefault(c["id"].rsplit("-", 1)[0], [])
+                if name not in names:
+                    names.append(name)
+    if todo:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"at": time.time(), **found}, f, indent=0, sort_keys=True)
+
+
+def write_distribution_csv(cards, results, set_map, path, cards_path=None):
+    """How many of `cards` (see read_cards) are owned from each set at each
+    rarity, for the distribution page: RareCandy's rarity, or TCGdex's where
+    it gives none (see add_rarities). `cards_path` gets every card counted,
+    in missing_cards.csv's columns plus its rarity, copies and picture, for
+    the page's pictures and for price_search.py. Returns the sets written."""
+    listed = []
+    cards = relabel_english(cards, set_map)
+    checked = {(r["set_name"], r["language"]): r for r in results}
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(DISTRIBUTION_COLUMNS)
+        for (set_name, language), owned in sorted(cards.items()):
+            r, names, known = checked.get((set_name, language)), {}, {}
+            if r:
+                set_id, released = r["set_id"], r["released"]
+                known = {normalize_number(c.get("localId")): c for c in r["cards"]}
+                names = {number: c.get("rarity") for number, c in known.items()}
+            else:
+                set_id, released = set_release(set_name, language, set_map)
+            counts = {}
+            for number, (code, copies, name) in owned.items():
+                column = rarity_column(code, names.get(number), language.lower() == "japanese",
+                                       set_id)
+                got = counts.setdefault(column, [0, 0])
+                got[0] += 1
+                got[1] += copies
+                c = known.get(number, {})
+                picture = card_images(r, c)[0] if c else None
+                if not picture and set_id and language.lower() == "japanese" and number != name:
+                    picture = f"{SCRYDEX_IMAGES}/{set_id.lower()}_ja-{number.lower()}/medium"
+                listed.append([set_name, set_id, language, c.get("localId") or number,
+                               c.get("name") or name, c.get("id") or "", name, column, copies,
+                               picture or ""])
+            for column, (n, copies) in sorted(counts.items()):
+                w.writerow([set_name, set_id, language, released, column, n, copies])
+    if cards_path:
+        with open(cards_path, "w", newline="", encoding="utf-8-sig") as f:
+            csv.writer(f).writerows([[*OUT_COLUMNS, "Rarity", "Copies", "Picture"], *listed])
+    return len(cards)
 
 
 def write_json(results, unmatched, path, below=(), min_complete=0):
@@ -1618,7 +1797,8 @@ def main(argv=None):
         # Every set the overview shows, which goes further than --min-complete.
         shown = [r for r in below if completion(r) >= args.html_min_complete]
         add_rarities([*results, *shown], DEFAULT_RARITIES_CACHE,
-                     spares_only=[r for r in below if r.get("spares") and r not in shown])
+                     spares_only=[r for r in below if r.get("spares") and r not in shown],
+                     also=unrated_cards([*results, *below], rarities))
     print_report(results, unmatched, below, args.min_complete)
     ensure_parent(args.out)
     write_csv(results, args.out)
@@ -1656,6 +1836,17 @@ def main(argv=None):
                                       cache_reverse_pictures(folder, variant_sets)), binder_html,
                           prices_for(folder, binder=True))
     print(f"Wrote {n} binder(s) to {binder_html}")
+    cards = read_cards(csv_path)
+    if args.sets:
+        cards = {k: v for k, v in cards.items() if k[0].lower() in wanted}
+    distribution = os.path.join(folder, DISTRIBUTION_NAME)
+    write_distribution_csv(cards, [*results, *below], set_map, distribution,
+                           os.path.join(folder, DISTRIBUTION_CARDS_NAME))
+    if args.rarities:
+        set_rarities(os.path.join(folder, SET_RARITIES_NAME))
+    distribution_html = pages_path(folder, DISTRIBUTION_HTML_NAME)
+    n = build_distribution(folder, distribution, distribution_html)
+    print(f"Wrote {n} set(s) to {distribution_html}")
     if args.json:
         ensure_parent(args.json)
         write_json(results, unmatched, args.json, below, args.min_complete)

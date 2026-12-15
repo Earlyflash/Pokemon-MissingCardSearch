@@ -83,6 +83,11 @@ def norm_number(number):
     return re.sub(r"(?<!\d)0+(?=\d)", "", first)
 
 
+# TCGdex sets whose PulseAPI id can't be guessed from theirs, and which a name
+# search gets wrong or can't find (Pokémon GO's Pikachu is also a Topps card).
+KNOWN_SET_IDS = {"swsh10.5": "pgo", "2024sv": "m24"}
+
+
 def set_id_guesses(set_id, language="English"):
     """PulseAPI set codes to try for a TCGdex set id. Non-English sets carry a
     language suffix ('m2_jp' for Japanese Inferno X), so that comes first for
@@ -250,6 +255,8 @@ class PulseAPI(Marketplace):
         """(PulseAPI set_id, first page of its cards) for these missing cards,
         or (None, []) when PulseAPI doesn't seem to have the set."""
         first = cards[0]
+        if first.language == "English" and first.set_id in KNOWN_SET_IDS:
+            return KNOWN_SET_IDS[first.set_id], None
         known, set_id = self.remembered_set(first, ctx)
         if known:
             ctx.debug(f"{first.set_name}: PulseAPI set_id {set_id!r} (remembered)")

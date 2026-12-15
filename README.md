@@ -39,9 +39,10 @@ Everything that's yours rather than the code's lives outside the repository,
 in `~/PokemonData` (or the folder named by the `POKEMON_DATA_DIR` environment
 variable), which is created on first use: the RareCandy export and login
 session, `missing_cards.csv`, `ordered.txt`, `ordered_arrived.txt` and `emails_filed.txt`,
-`spares.csv`, `offers.csv`, `price_guide.csv`, `spare_prices.csv`, `deals_alerted.txt`,
+`spares.csv`, `distribution.csv`, `distribution_cards.csv`, `distribution_sets.json`, `set_rarities.json`, `offers.csv`, `price_guide.csv`, `spare_prices.csv`, `deals_alerted.txt`,
 `.env` and the `.price_cache/` folder, plus three folders: `pages/` (the HTML
-pages `missing_cards.html`, `price_table.html`, `binder.html` and `spares.html`),
+pages `missing_cards.html`, `price_table.html`, `binder.html`, `spares.html` and
+`distribution.html`),
 `cardmarket/` (the Cardmarket wants list) and `logs/` (`nightly_search.log`,
 `nightly_orders.log` and `nightly_problems.txt`). Every
 default path below is in that folder, and a file given on the command line
@@ -554,9 +555,41 @@ with PulseAPI and Cardmarket's price guide into `binder_prices.csv` (PulseAPI
 reuses the sets it reads for the missing cards; Cardmarket looks each card
 up on TCGdex once a month), and puts them in the page.
 
+#### The distribution page (distribution.html)
+
+`distribution.html` (written by `missing_cards.py` with the other pages) is
+a table of every set you own a card from, however few, with a column per
+rarity saying how many you have and the total at the end. Sets are in
+release order, newest first (**Order** flips it), in a table per language.
+Japanese and English rarities are matched, so both have the same columns (`RARITY_COLUMNS`
+in `rarity.py`): AR with IR, SR with the English UR, SAR with SIR, the
+Japanese UR (gold) with HR, MUR with MHR, CHR with Trainer Gallery. Every copy counts;
+turn **Count duplicates** off to count each card once, whatever its finish.
+Sealed products aren't counted.
+
+Rarities are the export's, in the letters the cards print; where it gives
+none, TCGdex's is used, and cards with neither (such as the base cards of the
+Japanese 30th Celebration and MEGA Dream ex) are counted as Common. Cards the export calls Japanese from sets that only came out in
+English are counted as English, as the exporter says Japanese when it can't tell. Release dates are TCGdex's. Japanese sets
+it can't be asked about by name are listed in `JA_RELEASES` in
+`missing_cards.py`; a set with no date known goes last.
+
+Where a number is just one card, point at it (or tap it) to see the card;
+clicking goes to it on PulseTCG, or a Cardmarket search if PulseAPI doesn't
+have it. A **-** means the set has no cards of that rarity, and a blank that
+you own none, or that it isn't known. `price_search.py` gets both by reading
+each set from PulseAPI into `distribution_sets.json`, about once a month
+(every 3 days for a set out in the last 60): some 200 requests the first
+night. TCGdex's rarities (`set_rarities.json`, fetched weekly) are added to
+PulseAPI's, as each leaves some out.
+
+The numbers are also
+in `distribution.csv`, and every card counted in `distribution_cards.csv`, and `python distribution_page.py` rebuilds the page
+from it.
+
 ### Reading the pages online
 
-`publish.sh` uploads `missing_cards.html`, `price_table.html`, `binder.html` and `spares.html` (from
+`publish.sh` uploads `missing_cards.html`, `price_table.html`, `binder.html`, `spares.html` and `distribution.html` (from
 `~/PokemonData/pages`) to
 [Cloudflare Pages](https://pages.cloudflare.com) with a homepage linking
 them (`homepage.py`: a tile per page with its headline numbers, such as the

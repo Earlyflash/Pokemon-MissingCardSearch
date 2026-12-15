@@ -102,6 +102,92 @@ def rarity_badge(rarity, lang="en", set_id="", number=""):
     return f'<span class="{cls}" title="{e(title)}">{e(label)}</span>'
 
 
+# The distribution page's columns, commonest first, each a Japanese rarity
+# and its English equivalent: (Japanese code, English code, name, badge
+# colour, other codes that count in it as "ja:..." or "en:..."). The same
+# letters can differ: an English UR is a Japanese SR, and a Japanese UR (a
+# gold card) an English HR.
+RARITY_COLUMNS = (
+    ("C", "C", "Common", "c", ()), ("U", "U", "Uncommon", "u", ()),
+    ("R", "R", "Rare, holo or not", "r", ("en:RH",)),
+    ("RR", "RR", "Double Rare, and English Rare Holo V", "rr", ("en:V",)),
+    ("RRR", "VMAX", "Triple Rare; English Rare Holo VMAX and VSTAR", "rrr", ()),
+    ("K", "K", "Radiant Rare", "k", ()), ("ACE", "ACE", "ACE SPEC Rare", "ace", ()),
+    ("AR", "IR", "Art Rare; English Illustration Rare", "ar", ()),
+    ("CHR", "TG", "Character Rare; English Trainer Gallery", "chr", ()),
+    ("S", "S", "Shiny Rare", "s", ()),
+    ("SR", "UR", "Super Rare; English Ultra Rare", "sr", ()),
+    ("CSR", "CSR", "Character Super Rare", "csr", ()),
+    ("SSR", "SSR", "Shiny Super Rare; English Shiny Ultra Rare", "ssr", ()),
+    ("MAR", "MAR", "Mega Attack Rare", "", ()), ("PR", "PR", "Pikachu Rare", "", ()),
+    ("CC", "CC", "Classic Collection", "cc", ()),
+    ("SAR", "SIR", "Special Art Rare; English Special Illustration Rare", "sar", ()),
+    ("UR", "HR", "Japanese Ultra Rare (gold) and Hyper Rare (rainbow); English Hyper, Rainbow "
+                 "and Secret Rare", "ur", ("ja:HR", "en:SEC")),
+    ("BWR", "BWR", "Black White Rare", "bwr", ()), ("FUR", "FUR", "Futuristic Rare", "fur", ()),
+    ("MUR", "MHR", "Mega Ultra Rare; English Mega Hyper Rare", "ur", ()),
+    ("RGB", "RGB", "RGB Rare", "rgb", ()), ("P", "P", "Promo", "pr", ()),
+)
+_MATCHED = {key: c[0] for c in RARITY_COLUMNS for key in (f"ja:{c[0]}", f"en:{c[1]}", *c[4])}
+
+
+def matched_rarity(code, language):
+    """The Japanese code of the RARITY_COLUMNS column that a `language`
+    card's rarity_column `code` counts in, or `code` itself if none does."""
+    return _MATCHED.get(f"{'en' if language.lower() == 'english' else 'ja'}:{code}", code)
+
+
+NO_RARITY = "C"  # cards with none printed or known are taken to be commons
+# RareCandy's codes that aren't the column's own. Its RR is a Rare Rainbow
+# and RU a Rare Ultra, on English cards.
+_EXPORT_COLUMNS = {
+    "ja": {"DR": "RR", "TR": "RRR", "CR": "CHR", "FR": "FUR", "IR": "AR", "SIR": "SAR"},
+    "en": {"DR": "RR", "RR": "HR", "RU": "UR", "RHV": "V", "TGRH": "TG", "FR": "FUR", "SAR": "SIR"},
+}
+# TCGdex's names; a Japanese card's are looked up in JA_RARITY_CODES too.
+_NAME_COLUMNS = {
+    "common": "C", "uncommon": "U", "rare": "R", "rare holo": "RH", "holo rare": "RH",
+    "double rare": "RR", "holo rare v": "V", "holo rare vmax": "VMAX", "holo rare vstar": "VMAX",
+    "radiant rare": "K", "ace spec rare": "ACE", "illustration rare": "IR", "shiny rare": "S",
+    "ultra rare": "UR", "shiny ultra rare": "SSR", "mega attack rare": "MAR", "pikachu rare": "PR",
+    "classic collection": "CC", "special illustration rare": "SIR", "secret rare": "SEC",
+    "hyper rare": "HR", "black white rare": "BWR", "futuristic rare": "FUR",
+    "mega hyper rare": "MHR", "rgb rare": "RGB", "promo": "P",
+    "rare holo v": "V", "rare holo vmax": "VMAX", "rare holo vstar": "VMAX",
+    "rare ultra": "UR", "rare rainbow": "HR", "rare secret": "SEC",
+    "trainer gallery rare holo": "TG", "full art trainer": "UR",
+}
+_JA_NAME_CODES = {name.lower(): code for code, name in JA_RARITY_NAMES.items()}
+
+
+def rarity_column(code, name, japanese, set_id=""):
+    """The code for a card's rarity as its language prints it, from RareCandy's `code` for its
+    rarity or, if that's blank, TCGdex's `name` for it; NO_RARITY with
+    neither."""
+    if code:
+        code = code.strip().upper()
+        if code == "TGRH" and set_id.lower() == "swsh12.5gg":
+            return "IR"  # the Galarian Gallery's are VSTAR Universe's ARs, not CHRs
+        return _EXPORT_COLUMNS["ja" if japanese else "en"].get(code, code)
+    key = (name or "").strip().lower()
+    if not key or key == "none":
+        return NO_RARITY
+    if japanese and key == "mega hyper rare":
+        return "MUR" if set_id.upper().startswith("M") else "UR"  # as rarity_badge
+    if japanese and key in JA_RARITY_CODES:
+        return JA_RARITY_CODES[key]
+    code = _NAME_COLUMNS.get(key) or _abbreviate(name)
+    # Initials can clash: a Prism Rare isn't a PR (Pikachu Rare).
+    return name if key not in _NAME_COLUMNS and code in _NAME_COLUMNS.values() else code
+
+
+def pulse_rarity_column(name, japanese, set_id=""):
+    """rarity_column for PulseAPI's `name` for a rarity: it has the Japanese
+    names for Japanese cards, where TCGdex has the English ones."""
+    code = _JA_NAME_CODES.get((name or "").strip().lower()) if japanese else None
+    return code or rarity_column("", name, japanese, set_id)
+
+
 # The look of every badge, and each rarity's colours (see RARITY_COLOURS).
 # Pages position it themselves.
 BADGE_CSS = """

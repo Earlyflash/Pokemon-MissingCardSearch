@@ -30,6 +30,7 @@ import sys
 import time
 import unicodedata
 import urllib.request
+from dataclasses import replace
 from decimal import Decimal, ROUND_HALF_UP
 
 import marketplaces
@@ -39,6 +40,7 @@ from card_prices import BINDER_PRICES_NAME, SPARE_PRICES_NAME, read_card_prices,
 import site_nav
 import spares_page
 import binder_page
+import distribution_page
 from data_dir import data_path, ensure_parent, pages_path
 from ordered import read_ordered, read_ordered_shops
 
@@ -471,6 +473,25 @@ def price_binder(plugins, make_ctx, currency, args):
     failed = f" ({failures} set(s) failed)" if failures else ""
     print(f"Wrote {rows} binder price(s){failed} to {os.path.abspath(prices_out)}")
     return rows
+
+
+def read_distribution_sets(plugins, make_ctx, args):
+    """Read the distribution page's sets from PulseAPI, where they're due
+    it, for the rarities each has and its single cards' pictures and links
+    (see distribution_page.read_pulse_sets), and rewrite the page."""
+    pulse = next((p for p in plugins if p.id == "pulseapi"), None)
+    folder = os.path.dirname(os.path.abspath(args.missing_json))
+    cards = os.path.join(folder, distribution_page.CARDS_NAME)
+    if pulse is None or not os.path.isfile(cards):
+        return
+    # A set with no TCGdex id goes by its name, so PulseAPI's is remembered for it.
+    groups = [(s, [replace(c, set_id=c.set_id or c.set_name) for c in found])
+              for s, found in load_missing(cards, args.sets)]
+    read, failed = distribution_page.read_pulse_sets(pulse, make_ctx(pulse), groups, folder)
+    print(f"Read {read} set(s) from PulseAPI for the distribution page"
+          + (f" ({failed} failed, to be tried again next time)" if failed else ""))
+    if distribution_page.build(folder) is not None:
+        print("Updated the distribution page")
 
 
 def price_spares(plugins, make_ctx, currency, args):
@@ -957,6 +978,7 @@ def main(argv=None):
     print(f"Wrote the price table to {os.path.abspath(html_out)}")
     price_spares(plugins, make_ctx, currency, args)
     price_binder(plugins, make_ctx, currency, args)
+    read_distribution_sets(plugins, make_ctx, args)
     refresh_overview(args)
 
 if __name__ == "__main__":

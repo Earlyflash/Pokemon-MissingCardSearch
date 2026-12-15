@@ -105,7 +105,11 @@ def setUpModule():
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     # Nor the binder page and the card list for its prices.
-    for name, file in (("BINDER_HTML_NAME", "binder.html"), ("BINDER_CARDS_NAME", "binder_cards.csv")):
+    for name, file in (("BINDER_HTML_NAME", "binder.html"), ("BINDER_CARDS_NAME", "binder_cards.csv"),
+                       ("DISTRIBUTION_NAME", "distribution.csv"),
+                       ("DISTRIBUTION_CARDS_NAME", "distribution_cards.csv"),
+                       ("SET_RARITIES_NAME", "set_rarities.json"),
+                       ("DISTRIBUTION_HTML_NAME", "distribution.html")):
         patcher = patch.object(missing_cards, name, os.path.join(_PRINTS_DIR.name, file))
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
