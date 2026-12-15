@@ -15,8 +15,13 @@ The price guide has no card numbers, so cards are tied to Cardmarket
 products through TCGdex, whose card records carry the Cardmarket product id
 (`pricing.cardmarket.idProduct`), one request per missing card. Where TCGdex
 links a set to the wrong print's products (see MISLINKED_EXPANSIONS), they
-are swapped for the right ones using Cardmarket's product list.
+are swapped for the right ones using Cardmarket's product list. A new set
+TCGdex doesn't have yet is matched by place in Cardmarket's list of the set
+(see products_by_place), given every card of it in ctx.state["whole_sets"],
+{(set id, language): [MissingCard, ...]}, which price_search.py fills in.
 """
+import re
+import unicodedata
 import urllib.error
 import urllib.parse
 from decimal import Decimal
@@ -27,6 +32,17 @@ from marketplaces.base import (FINISH_BALL, FINISH_ENERGY, FINISH_NORMAL, MATCH_
 PRICE_GUIDE_URL = "https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json"
 PRODUCTS_URL = ("https://downloads.s3.cardmarket.com/productCatalog/productList/"
                 "products_singles_6.json")
+# Sealed products (boosters, boxes, tins...): the only public place that
+# names Cardmarket's expansions, via products like "Abyss Eye Booster".
+NONSINGLES_URL = ("https://downloads.s3.cardmarket.com/productCatalog/productList/"
+                  "products_nonsingles_6.json")
+# Expansions with no sealed product to name them, by idExpansion. MEGA Dream
+# ex's reverse holos are their own Cardmarket expansion, named as on its page
+# (cardmarket.com/en/Pokemon/Products/Singles/MEGA-Dream-ex-Additionals),
+# colon included -- without it the deck list box drops the expansion:
+# the Energy reverse of each card is V.1 and the Ball (or Team Rocket) one
+# V.2, in idProduct order like every other version.
+UNBOXED_EXPANSIONS = {6409: "MEGA Dream ex: Additionals"}
 # Cardmarket expansions TCGdex links in place of the right one, by TCGdex
 # language: {lang: {wrong idExpansion: right idExpansion}}. TCGdex gives the
 # Japanese 30th Celebration (M6a) cards the products of Cardmarket's
@@ -65,6 +81,50 @@ def product_fixes(products, lang):
                 b.get("idMetacard") == g.get("idMetacard") for b, g in zip(bad, good)):
             fixes.update((b["idProduct"], g["idProduct"]) for b, g in zip(bad, good))
     return fixes
+
+
+def expansion_names(nonsingles):
+    """{idExpansion: Cardmarket's expansion name}, read off its booster
+    products: "Abyss Eye Booster" -> "Abyss Eye". The shortest such name
+    wins, so "Mega Evolution Enhanced Booster" doesn't shadow "Mega Evolution
+    Booster"; "X Booster Box" is used when a set has no plain booster.
+    Expansions with neither are left out, except those in
+    UNBOXED_EXPANSIONS."""
+    plain, boxes = {}, {}
+    for p in nonsingles:
+        exp, name = p.get("idExpansion"), p.get("name") or ""
+        for pattern, found in ((r"(.+?) Booster", plain), (r"(.+?) Booster Box", boxes)):
+            m = re.fullmatch(pattern, name)
+            if m and exp is not None and len(m.group(1)) < len(found.get(exp, m.group(1) + "?")):
+                found[exp] = m.group(1)
+    return {**UNBOXED_EXPANSIONS, **boxes, **plain}
+
+
+def products_by_place(set_name, set_cards, products, expansions):
+    """{card_id: idProduct} for a set TCGdex doesn't have yet (Aura Seeker,
+    weeks after it came out), from `set_cards`, every card of it in number
+    order: Cardmarket adds a set's products in that order too. Only for an
+    expansion of the set's name with exactly as many products, at least nine
+    in ten of them starting with the same letters as the card in their
+    place; the odd one that doesn't is left out."""
+    for exp in [e for e, name in expansions.items() if name.casefold() == set_name.casefold()]:
+        listed = sorted((p for p in products if p.get("idExpansion") == exp
+                         and p.get("idProduct") is not None), key=lambda p: p["idProduct"])
+        if not listed or len(listed) != len(set_cards):
+            continue
+        # Four letters, as the two word some names differently: "Fight
+        # Arena" and "Fighting Arena", "Sceptile ex" and "Sceptile".
+        same = {c.card_id: p["idProduct"] for c, p in zip(set_cards, listed)
+                if sort_key(c.name_en or c.name)[0][:4] == sort_key(p.get("name") or "")[0][:4] != ""}
+        if len(same) >= 0.9 * len(listed):
+            return same
+    return {}
+
+
+def sort_key(text):
+    """Ignoring case and accents, so "Poké Pad" sorts with "Poke..."."""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return plain.casefold(), text
 
 
 def _foil_name(foil):
@@ -145,6 +205,25 @@ class Cardmarket(Marketplace):
                         "line up, so TCGdex's links to them are left as they are")
         return ctx.state[key]
 
+    def product_by_place(self, card, ctx):
+        """products_by_place's product for a card TCGdex gives none, or None.
+        Cardmarket's product lists are downloaded once per run, if needed."""
+        key = ("by place", card.set_id, card.language)
+        if key not in ctx.state:
+            whole = ctx.state.get("whole_sets", {}).get((card.set_id, card.language))
+            ctx.state[key] = {}
+            if whole:
+                if "products" not in ctx.state:
+                    ctx.state["products"] = [ctx.fetch(url, as_json=True, timeout=120).get("products", [])
+                                             for url in (PRODUCTS_URL, NONSINGLES_URL)]
+                products, nonsingles = ctx.state["products"]
+                ctx.state[key] = products_by_place(card.set_name, whole, products,
+                                                   expansion_names(nonsingles))
+                if ctx.state[key]:
+                    ctx.log(f"{card.set_name}: cards TCGdex doesn't link to Cardmarket are matched "
+                            "by their place in Cardmarket's list of the set")
+        return ctx.state[key].get(card.card_id)
+
     def search_set(self, cards, ctx):
         self.price_guide_rows(ctx)  # if the download fails, fail the set once, not every card
         for lang in {c.tcgdex_lang or "en" for c in cards}:
@@ -155,14 +234,18 @@ class Cardmarket(Marketplace):
         url = TCGDEX_CARD_URL.format(lang=urllib.parse.quote(card.tcgdex_lang or "en"),
                                      card_id=urllib.parse.quote(card.card_id))
         try:
-            pid = product_id(ctx.fetch(url, as_json=True, max_age=TCGDEX_MAX_AGE))
+            pid, why = product_id(ctx.fetch(url, as_json=True, max_age=TCGDEX_MAX_AGE)), None
         except urllib.error.HTTPError as e:
             if e.code != 404:
                 raise
-            ctx.log(f"{card.card_id}: TCGdex has no such card")
-            return []
+            pid, why = None, "TCGdex has no such card"
         if pid is None:
-            ctx.debug(f"{card.card_id}: TCGdex has no Cardmarket product")
+            pid = self.product_by_place(card, ctx)
+        if pid is None:
+            if why:
+                ctx.log(f"{card.card_id}: {why}")
+            else:
+                ctx.debug(f"{card.card_id}: TCGdex has no Cardmarket product")
             return []
         pid = self.product_fixes(ctx, card.tcgdex_lang or "en").get(pid, pid)
         row = self.price_guide_rows(ctx).get(pid)

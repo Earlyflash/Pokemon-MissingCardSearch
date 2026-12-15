@@ -140,6 +140,18 @@ class CardmarketTests(unittest.TestCase):
         offers = cardmarket.PLUGIN.search_set([card("sv10-999"), card("sv10-081")], FakeContext())
         self.assertEqual([o.card_id for o in offers], ["sv10-081"])
 
+    def test_set_unknown_to_tcgdex_is_matched_by_place(self):
+        cards = [MissingCard(f"M7-00{n}", "M7", "Pocket Set", f"00{n}", name, "Japanese", "ja")
+                 for n, name in ((1, "Exeggcute"), (2, "Alolan Exeggutor"))]
+        ctx = FakeContext()
+        ctx.state["whole_sets"] = {("M7", "Japanese"): cards}
+        ctx.state["products"] = [[p for p in PRODUCTS["products"] if p["idExpansion"] == 6602],
+                                 [{"idExpansion": 6602, "name": "Pocket Set Booster"}]]
+        offer, = cardmarket.PLUGIN.search(cards[0], ctx)
+        self.assertEqual((offer.price, offer.url[-6:]), (Decimal("0.05"), "907765"))
+        # Without the whole set there's nothing to place it by.
+        self.assertEqual(cardmarket.PLUGIN.search(cards[0], FakeContext()), [])
+
     def test_price_guide_failure_fails_the_set_once(self):
         with self.assertRaises(OSError):
             cardmarket.PLUGIN.search_set([card("sv10-081")], FakeContext(OSError("offline")))

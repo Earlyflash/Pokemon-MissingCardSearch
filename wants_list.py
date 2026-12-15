@@ -47,30 +47,17 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from marketplaces.base import SearchContext
 from marketplaces.base import FINISH_NORMAL
-from marketplaces.cardmarket import (PLUGIN as CARDMARKET, PRODUCT_URL, PRODUCTS_URL,
-                                     TCGDEX_CARD_URL, TCGDEX_MAX_AGE, card_variants, product_fixes,
-                                     product_id)
+from marketplaces.cardmarket import (NONSINGLES_URL, PLUGIN as CARDMARKET, PRODUCT_URL, PRODUCTS_URL,
+                                     TCGDEX_CARD_URL, TCGDEX_MAX_AGE, card_variants, expansion_names,
+                                     product_fixes, product_id, products_by_place, sort_key)
 from data_dir import data_path, ensure_parent
 from ordered import card_key
-from price_search import (DEFAULT_CACHE_DIR, DEFAULT_MISSING, DEFAULT_ORDERED, exchange_rates, load_missing,
-                          read_ordered)
+from price_search import (DEFAULT_CACHE_DIR, DEFAULT_MISSING, DEFAULT_ORDERED, SET_CARDS_NAME, exchange_rates,
+                          load_missing, read_ordered, whole_sets)
 
-# Sealed products (boosters, boxes, tins...): the only public place that
-# names Cardmarket's expansions, via products like "Abyss Eye Booster".
-NONSINGLES_URL = ("https://downloads.s3.cardmarket.com/productCatalog/productList/"
-                  "products_nonsingles_6.json")
-# Expansions with no sealed product to name them, by idExpansion. MEGA Dream
-# ex's reverse holos are their own Cardmarket expansion, named as on its page
-# (cardmarket.com/en/Pokemon/Products/Singles/MEGA-Dream-ex-Additionals),
-# colon included -- without it the deck list box drops the expansion:
-# the Energy reverse of each card is V.1 and the Ball (or Team Rocket) one
-# V.2, in idProduct order like every other version.
-UNBOXED_EXPANSIONS = {6409: "MEGA Dream ex: Additionals"}
 PENNY = Decimal("0.01")
 # missing_cards.py's print-by-print list, written next to missing_cards.csv.
 DEFAULT_MISSING_PRINTS = data_path("missing_prints.csv")
-# Every card of the sets it lists, which it writes there too: see products_by_place.
-SET_CARDS_NAME = "binder_cards.csv"
 PRICE_FIELDS = ("trend", "low", "avg", "avg7", "avg30")
 # Cards whose abilities or attacks Cardmarket's site has renamed (to the
 # official English names, when Delta Reign came out) but its product list
@@ -103,44 +90,6 @@ def deck_list_name(product_name):
     return " ".join(re.sub(r"[\[\]|]", " ", product_name or "").split())
 
 
-def expansion_names(nonsingles):
-    """{idExpansion: Cardmarket's expansion name}, read off its booster
-    products: "Abyss Eye Booster" -> "Abyss Eye". The shortest such name
-    wins, so "Mega Evolution Enhanced Booster" doesn't shadow "Mega Evolution
-    Booster"; "X Booster Box" is used when a set has no plain booster.
-    Expansions with neither are left out, except those in
-    UNBOXED_EXPANSIONS."""
-    plain, boxes = {}, {}
-    for p in nonsingles:
-        exp, name = p.get("idExpansion"), p.get("name") or ""
-        for pattern, found in ((r"(.+?) Booster", plain), (r"(.+?) Booster Box", boxes)):
-            m = re.fullmatch(pattern, name)
-            if m and exp is not None and len(m.group(1)) < len(found.get(exp, m.group(1) + "?")):
-                found[exp] = m.group(1)
-    return {**UNBOXED_EXPANSIONS, **boxes, **plain}
-
-
-def products_by_place(set_name, set_cards, products, expansions):
-    """{card_id: idProduct} for a set TCGdex doesn't have yet (Aura Seeker,
-    weeks after it came out), from `set_cards`, every card of it in number
-    order: Cardmarket adds a set's products in that order too. Only for an
-    expansion of the set's name with exactly as many products, at least nine
-    in ten of them starting with the same letters as the card in their
-    place; the odd one that doesn't is left out."""
-    for exp in [e for e, name in expansions.items() if name.casefold() == set_name.casefold()]:
-        listed = sorted((p for p in products if p.get("idExpansion") == exp
-                         and p.get("idProduct") is not None), key=lambda p: p["idProduct"])
-        if not listed or len(listed) != len(set_cards):
-            continue
-        # Four letters, as the two word some names differently: "Fight
-        # Arena" and "Fighting Arena", "Sceptile ex" and "Sceptile".
-        same = {c.card_id: p["idProduct"] for c, p in zip(set_cards, listed)
-                if _sort_key(c.name_en or c.name)[0][:4] == _sort_key(p.get("name") or "")[0][:4] != ""}
-        if len(same) >= 0.9 * len(listed):
-            return same
-    return {}
-
-
 def fill_in_products(groups, pids, set_cards_path, products, nonsingles):
     """Add products_by_place's products to `pids` for the cards TCGdex gave
     none. Returns {set name: how many cards}. Reverse holo prints, which
@@ -148,10 +97,10 @@ def fill_in_products(groups, pids, set_cards_path, products, nonsingles):
     def unlinked(cards):
         return [c for c in cards if pids.get((c.card_id, c.finish)) is None
                 and c.finish in (None, FINISH_NORMAL)]
-    if not any(unlinked(cards) for _, cards in groups) or not os.path.isfile(set_cards_path):
+    if not any(unlinked(cards) for _, cards in groups):
         return {}
     expansions, filled = expansion_names(nonsingles), {}
-    whole = {(s["set_id"], s["language"]): cards for s, cards in load_missing(set_cards_path)}
+    whole = whole_sets(set_cards_path)
     for s, cards in groups:
         wanted = unlinked(cards)
         if not wanted:
@@ -342,7 +291,7 @@ def deck_list_lines(rows):
     the same (e.g. an English and a German collection of one set) share a
     line with the amount added up."""
     counts = Counter(r["line_name"] for r in rows)
-    return [f"{counts[name]} {name}" for name in sorted(counts, key=_sort_key)]
+    return [f"{counts[name]} {name}" for name in sorted(counts, key=sort_key)]
 
 
 def set_list_paths(rows, out):
@@ -363,11 +312,6 @@ def set_list_paths(rows, out):
 def _slug(text):
     plain = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode()
     return "-".join(re.findall(r"[a-z0-9]+", plain.casefold()))
-
-
-def _sort_key(text):
-    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    return plain.casefold(), text
 
 
 def write_lines(lines, path):

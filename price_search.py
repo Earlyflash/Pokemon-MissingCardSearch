@@ -412,11 +412,24 @@ def spares_paths(args):
                                                   SPARE_PRICES_NAME))
 
 
+# Every card of the binder page's sets, which missing_cards.py writes.
+SET_CARDS_NAME = "binder_cards.csv"
+
+
 def binder_paths(args):
     """(binder_cards.csv from missing_cards.py, binder_prices.csv to
     write): next to the missing cards file and --guide-out."""
-    return (os.path.join(os.path.dirname(os.path.abspath(args.missing_json)), "binder_cards.csv"),
+    return (os.path.join(os.path.dirname(os.path.abspath(args.missing_json)), SET_CARDS_NAME),
             os.path.join(os.path.dirname(os.path.abspath(args.guide_out)), BINDER_PRICES_NAME))
+
+
+def whole_sets(path):
+    """{(set id, language): every card of the set} from missing_cards.py's
+    binder_cards.csv, for matching sets TCGdex doesn't have yet (see
+    marketplaces/cardmarket.py); {} if it isn't there."""
+    if not os.path.isfile(path):
+        return {}
+    return {(s["set_id"], s["language"]): cards for s, cards in load_missing(path)}
 
 
 # The price guides every binder card is priced with, when they're running.
@@ -903,6 +916,7 @@ def main(argv=None):
           f"across {len(groups)} set(s)...")
     cache_dir = None if args.no_cache else args.cache_dir
     rate_groups = {}  # shared by the plugins whose sites share a rate limit (Shopify's)
+    sets = whole_sets(binder_paths(args)[0])
     ctxs = {}  # one per plugin, kept for pricing the spares after the search
 
     def make_ctx(p):
@@ -911,6 +925,7 @@ def main(argv=None):
                                        rate_groups=rate_groups,
                                        cache_dir=cache_dir, cache_ttl=args.cache_ttl * 3600,
                                        verbose=args.verbose)
+            ctxs[p.id].state["whole_sets"] = sets
         return ctxs[p.id]
 
     plugin_results = search_all(plugins, groups, make_ctx)
