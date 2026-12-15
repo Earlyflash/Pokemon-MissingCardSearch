@@ -135,6 +135,12 @@ class WriteBinderHtmlTests(unittest.TestCase):
         self.assertIn('<div class="series"><h2>Mega Evolution</h2><div class="row">'
                       '<button type="button" class="tile" data-key="M2a-Japanese"', page)
         self.assertIn(f'<img src="{missing_cards.SCRYDEX_IMAGES}/m2a_ja-logo/logo"', page)
+        # The settings are in the gear's window, not on the page.
+        window = re.search(r'<dialog id="settings".*?</dialog>', page, re.S).group(0)
+        for control in ('name="pockets" value="12"', 'id="secret"', 'id="showprices"'):
+            self.assertIn(control, window)
+            self.assertEqual(page.count(control), 1)
+        self.assertEqual(window.count("<rect "), 4 + 9 + 12)
 
     def test_prices_are_embedded_and_refreshed(self):
         import card_prices

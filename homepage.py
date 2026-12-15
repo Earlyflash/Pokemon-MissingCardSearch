@@ -12,9 +12,8 @@ of card pictures, read from the files the nightly run leaves in
     taken from missing_cards.html.
   * Prices: offers.csv, the shop listings price_search.py found, and the
     most valuable of those cards' pictures.
-  * Binders: the sets in binder.html and how many of their cards are owned,
-    worth Pulse's price from binder_prices.csv; instead of cards, the fan is
-    the newest three sets' binders, closed, as binder.html draws them.
+  * Binders: the sets in binder.html and how many of their cards are owned;
+    instead of cards, the fan is the newest three sets' binders, closed, as binder.html draws them.
   * Spares: spares.csv and spare_prices.csv, as spares.html counts them
     (bulk left out of the worth), and the most valuable spares' pictures.
 
@@ -33,7 +32,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from binder_page import PAGE_NAME as BINDER_PAGE, PICTURE_SUFFIXES
-from card_prices import BINDER_PRICES_NAME, GUIDE_NAME, OFFERS_NAME, SPARE_PRICES_NAME, read_spare_prices
+from card_prices import GUIDE_NAME, OFFERS_NAME, SPARE_PRICES_NAME, read_spare_prices
 from data_dir import DATA_DIR, ensure_parent, pages_path
 from spares_page import SPARES_NAME, read_spares, spare_rows
 
@@ -72,11 +71,11 @@ def _money(text):
         return None
 
 
-def _pulse(folder, name=GUIDE_NAME):
-    """{card id: Pulse price} from price_guide.csv, or `name` in its format:
+def _pulse(folder):
+    """{card id: Pulse price} from price_guide.csv:
     the lowest where a card has several, as the pages show."""
     out = {}
-    for r in _rows(os.path.join(folder, name)):
+    for r in _rows(os.path.join(folder, GUIDE_NAME)):
         price = _money(r.get("Price (GBP)"))
         if r.get("Marketplace") == "pulseapi" and price:
             card = r["TCGdex Card ID"]
@@ -146,14 +145,11 @@ def gather(folder):
     if binders:
         cards = [c for s in binders for c in s["cards"]]
         owned = [c for c in cards if c.get("o")]
-        price = _pulse(folder, BINDER_PRICES_NAME)
-        worth = sum(price.get(c.get("d"), 0) for c in owned)
         newest = sorted(binders, key=lambda s: s["released"] or "", reverse=True)[:3]
         covers = [_cover(s) for s in newest]
         covers[:2] = covers[:2][::-1]  # the newest in the middle, on top
         out[BINDER_PAGE] = (len(owned), "cards in binders",
-                            f"of {len(cards):,} in {len(binders)} set(s)"
-                            + (f" · worth £{worth:,.0f} at Pulse prices" if worth else ""),
+                            f"of {len(cards):,} in {len(binders)} set(s)",
                             covers)
     spares = read_spares(os.path.join(folder, SPARES_NAME))
     if spares:

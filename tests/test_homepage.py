@@ -83,13 +83,9 @@ class HomepageTests(unittest.TestCase):
                                {**meta, "key": "M7-Japanese", "name": "Aura Seeker", "cards": [],
                                 "released": "2026-11-27", "logo": "L7"}],
                               os.path.join(d, "pages", "binder.html"))
-            write(d, "binder_prices.csv", PRICED, [
-                ["Abyss Eye", "M5", "Japanese", "001", "a", "M5-001", "pulseapi", "2.00"],
-                ["Abyss Eye", "M5", "Japanese", "002", "b", "M5-002", "pulseapi", "5.00"],
-                ["Abyss Eye", "M5", "Japanese", "003", "c", "M5-003", "pulseapi", "90.00"]])
             page = self.page(d, ("binder.html",))
         self.assertIn("<b>2</b><span>cards in binders</span>", page)
-        self.assertIn("of 4 in 2 set(s) · worth £7 at Pulse prices", page)
+        self.assertIn('<div class="line">of 4 in 2 set(s)</div>', page)
         # The next-to-last numbered card on the cover; no logo, so its name.
         # The newest set goes second, the middle of the fan.
         self.assertIn('<div class="fan"><div class="cover"><img class="art" src="p2/medium" alt="" '

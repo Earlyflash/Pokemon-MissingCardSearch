@@ -522,15 +522,15 @@ it's owned (and how many copies), missing or on order (and from where), and
 its prices with links: PulseAPI's and Cardmarket's trend, and for missing
 cards the cheapest listing found. ← → step through the cards while it's open.
 
-Pick a set from the tiles at the top (its logo, English name and how much
+Pick a set from the line of tiles at the top, which scrolls sideways (its logo, English name and how much
 of it you own). Its binder starts closed, the cover being the set's logo
 over its next-to-last card (usually the special art rare); open it and it shows two pages at
 a time, page 1 alone on the right as in a real binder (one page at a time
 on a phone). The inside cover has the set's numbers: cards (and how many
 are secret rares), owned, missing, on order, spare copies, pages, what the
 owned cards are worth and roughly what the rest cost at PulseAPI's UK
-market prices (cards on order left out). Choose 4, 9 or 12 pockets a page,
-whether the secret rares (cards numbered past the set's printed count) are
+market prices (cards on order left out). The gear under the binder opens the
+settings: 4, 9 or 12 pockets a page, whether the secret rares (cards numbered past the set's printed count) are
 in the binder, and **Prices** to label each card with its PulseAPI price;
 type a number or name in **Go to #** to find a card's page. Turn pages with
 the arrows, the ← → keys or a swipe. The choices are remembered, and the

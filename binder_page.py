@@ -9,9 +9,9 @@ empty sleeve (marked if they're on order), spares with how many copies.
 
 It opens like a real binder: on a wide screen two pages side by side,
 page 1 alone on the right as it is when the cover opens; on a phone one
-page at a time. Pick the set, the pockets per page (4, 9 or 12) and
-whether the cards past the set's printed number (secret rares) are in the
-binder; turn pages with the buttons, the arrow keys or a swipe; or type a
+page at a time. Pick the set, and behind the gear the pockets per page
+(4, 9 or 12), whether the cards past the set's printed number (secret
+rares) are in the binder and whether prices show; turn pages with the buttons, the arrow keys or a swipe; or type a
 card number to go to its page. The choices are remembered, and the set is
 in the address (binder.html#M7-Japanese), so a set can be linked to.
 
@@ -59,16 +59,28 @@ body { margin: 0; background: var(--bg); color: var(--text);
        font: 15px/1.45 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", sans-serif;
        -webkit-font-smoothing: antialiased; }
 main { max-width: """ + site_nav.WIDTH + """; margin: 0 auto; padding: 0 16px 48px; }
-.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 0 0 16px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .controls select, .controls input[type=search], .controls button {
   font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
   border-radius: 10px; height: 40px; padding: 0 12px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.sets { display: flex; flex-direction: column; gap: 12px; margin: 0 0 18px; }
+/* The sets in one line that scrolls sideways, an arrow at an end with more. */
+.strip { position: relative; margin: 0 0 14px; }
+.sets { display: flex; gap: 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+        padding: 8px 3px 10px; margin: -8px -3px 0; }
+.sets::-webkit-scrollbar { display: none; }
+.sets .series { flex: none; }
+.sets h2 { position: sticky; left: 3px; width: max-content; }
+.strip > button { position: absolute; top: 50%; z-index: 2; width: 38px; height: 38px; border-radius: 50%;
+                  border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 22px;
+                  line-height: 1; cursor: pointer; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+.strip > button[hidden] { display: none; }
+.strip > button:focus-visible { outline: 2px solid #1a7fd4; outline-offset: 2px; }
+#setsleft { left: -12px; } #setsright { right: -12px; }
 .sets h2 { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
            color: var(--muted); margin: 0 0 6px; }
-.sets .row { display: flex; flex-wrap: wrap; gap: 8px; }
-.sets .tile { position: relative; width: 128px; display: flex; flex-direction: column; align-items: stretch;
+.sets .row { display: flex; gap: 8px; }
+.sets .tile { position: relative; flex: none; width: 128px; display: flex; flex-direction: column; align-items: stretch;
               gap: 6px; padding: 10px 10px 9px; border-radius: 12px; border: 1px solid var(--line);
               background: var(--panel); color: var(--text); font: inherit; cursor: pointer; text-align: center;
               box-shadow: var(--shadow); transition: transform .12s, border-color .12s, box-shadow .12s; }
@@ -86,14 +98,31 @@ main { max-width: """ + site_nav.WIDTH + """; margin: 0 auto; padding: 0 16px 48
 .sets .var { position: absolute; top: -7px; right: 8px; padding: 1px 7px; border-radius: 999px; font-size: 10px;
              font-weight: 700; background: #7c5cff; color: #fff; }
 .controls input[type=search] { width: 140px; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
-       background: var(--panel); height: 40px; }
-.seg label { display: flex; }
-.seg input { position: absolute; opacity: 0; pointer-events: none; }
-.seg span { display: flex; align-items: center; padding: 0 12px; cursor: pointer; color: var(--muted);
-            font-variant-numeric: tabular-nums; }
-.seg input:checked + span { background: var(--text); color: var(--bg); }
-.seg input:focus-visible + span { outline: 2px solid #1a7fd4; outline-offset: -2px; }
+#gear { width: 40px; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+#gear svg { width: 21px; height: 21px; }
+#gear:hover { border-color: var(--muted); }
+#gear:focus-visible { outline: 2px solid #1a7fd4; outline-offset: 2px; }
+dialog#settings { border: 0; padding: 0; border-radius: 18px; background: var(--panel); color: var(--text);
+                  width: min(340px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+dialog#settings::backdrop { background: rgba(10, 10, 14, .35); }
+dialog#settings .box { padding: 14px 20px 12px; }
+dialog#settings .top { display: flex; align-items: center; justify-content: space-between; }
+dialog#settings h2 { margin: 0; font-size: 19px; }
+dialog#settings .close { width: 36px; height: 36px; margin-right: -8px; border: 0; border-radius: 50%; font-size: 26px;
+                         line-height: 1; background: transparent; color: var(--muted); cursor: pointer; }
+dialog#settings .close:hover { background: var(--bg); color: var(--text); }
+dialog#settings .opt { display: flex; align-items: center; justify-content: space-between; min-height: 54px;
+                       color: var(--text); border-top: 1px solid var(--line); }
+dialog#settings .top + .opt { margin-top: 8px; }
+dialog#settings .opt[hidden] { display: none; }
+.pockets { display: inline-flex; gap: 4px; }
+.pockets label { display: flex; cursor: pointer; }
+.pockets input { position: absolute; opacity: 0; pointer-events: none; }
+.pockets span { display: flex; padding: 6px; border-radius: 8px; opacity: .45; transition: opacity .12s; }
+.pockets svg { width: 20px; height: 24px; display: block; fill: currentColor; }
+.pockets label:hover span { opacity: .8; }
+.pockets input:checked + span { opacity: 1; color: var(--text); background: var(--line); }
+.pockets input:focus-visible + span { outline: 2px solid #1a7fd4; outline-offset: 1px; }
 .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); }
 .switch input { position: absolute; opacity: 0; }
 .switch i { width: 36px; height: 22px; border-radius: 11px; background: var(--line); position: relative;
@@ -104,14 +133,6 @@ main { max-width: """ + site_nav.WIDTH + """; margin: 0 auto; padding: 0 16px 48
 .switch input:checked + i { background: var(--ok); }
 .switch input:checked + i::after { transform: translateX(14px); }
 .switch input:focus-visible + i { outline: 2px solid #1a7fd4; outline-offset: 2px; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 13px;
-          margin: 0 0 14px; }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend i { width: 12px; height: 16px; border-radius: 3px; border: 1px solid var(--pocket-line);
-            background: var(--pocket); }
-.legend i.own { background: linear-gradient(135deg, #f6c84c, #e3350d); border: 0; }
-.legend i.ord { border: 2px solid var(--ord); }
-
 .binder { display: flex; align-items: center; gap: 12px; outline: none; }
 .binder > button { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line);
                    background: var(--panel); color: var(--text); font-size: 26px; line-height: 1;
@@ -318,8 +339,9 @@ dialog#card .step button:disabled { opacity: .35; cursor: default; }
   dialog#card .big { width: min(340px, 82vw); }
   dialog#card .about { width: 100%; }
 }
-.below { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px;
+.below { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px 16px;
          margin: 26px 0 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+#here { text-align: right; }
 .note { color: var(--muted); font-size: 13px; margin: 18px 0 0; max-width: 760px; }
 .empty-page { color: var(--muted); padding: 40px 0; }
 @media (max-width: 640px) {
@@ -330,9 +352,8 @@ dialog#card .step button:disabled { opacity: .35; cursor: default; }
   .rings span { width: 10px; height: 10px; }
   .page { padding: 6px; gap: 5px; }
   .controls input[type=search] { width: 110px; }
-  .sets .row { flex-wrap: nowrap; overflow-x: auto; padding: 8px 2px 6px; margin: -8px -2px -6px;
-               scrollbar-width: none; }
-  .sets .tile { flex: none; width: 112px; }
+  .sets .tile { width: 112px; }
+  .strip > button { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .flap { transition: none; } .cell.found, .cell.holo::before, dialog#card .big.holo::before { animation: none; }
@@ -662,10 +683,30 @@ SCRIPT = r"""
 
 
 
+  // The line of sets: its arrows, and bringing the chosen set into view.
+  const strip = $('sets'), setsLeft = $('setsleft'), setsRight = $('setsright');
+  const scrollSets = (left, smooth) => strip.scrollTo({left, behavior: smooth && !reduceMotion ? 'smooth' : 'auto'});
+  function stripArrows() {
+    setsLeft.hidden = strip.scrollLeft < 4;
+    setsRight.hidden = strip.scrollLeft + strip.clientWidth > strip.scrollWidth - 4;
+  }
+  function showTile(tile, smooth) {
+    if (!tile) return;
+    const box = strip.getBoundingClientRect(), t = tile.getBoundingClientRect();
+    if (t.left < box.left + 30 || t.right > box.right - 30)
+      scrollSets(strip.scrollLeft + t.left - box.left - (box.width - t.width) / 2, smooth);
+  }
+  strip.addEventListener('scroll', stripArrows, {passive: true});
+  window.addEventListener('resize', stripArrows);
+  setsLeft.addEventListener('click', () => scrollSets(strip.scrollLeft - strip.clientWidth * .8, true));
+  setsRight.addEventListener('click', () => scrollSets(strip.scrollLeft + strip.clientWidth * .8, true));
+  stripArrows();
+
   function choose(key, keepPage) {
     const was = set && firstShown();
     set = SETS.find(s => s.key === key) || SETS[0];
     tiles.forEach(t => t.setAttribute('aria-pressed', t.dataset.key === set.key));
+    showTile(tiles.find(t => t.dataset.key === set.key), !!was);
     store.set('set', set.key);
     cards = secret.checked ? set.cards : set.cards.filter(c => !c.s);
     secret.closest('label').hidden = !set.cards.some(c => c.s);
@@ -813,6 +854,10 @@ SCRIPT = r"""
   dialog.querySelector('.close').addEventListener('click', () => dialog.close());
   dialog.querySelector('.prev').addEventListener('click', () => stepCard(-1));
   dialog.querySelector('.next').addEventListener('click', () => stepCard(1));
+  const settings = $('settings');
+  $('gear').addEventListener('click', () => settings.showModal());
+  settings.querySelector('.close').addEventListener('click', () => settings.close());
+  settings.addEventListener('click', e => { if (e.target === settings) settings.close(); });
   // A click on the backdrop (the dialog itself, outside its box) closes it.
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => {
@@ -855,6 +900,7 @@ SCRIPT = r"""
   nextBtn.addEventListener('click', () => flip(1));
   document.addEventListener('keydown', e => {
     const t = e.target;
+    if (settings.open) return;
     if (dialog.open) {  // ← → step through the cards instead of turning pages
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); stepCard(e.key === 'ArrowRight' ? 1 : -1); }
       return;
@@ -903,7 +949,7 @@ SCRIPT = r"""
 
 def _tiles(sets):
     """The set picker: a tile per binder with the set's logo, code and how
-    much of it is owned, in a row per series -- the series with the newest
+    much of it is owned, all in one line, by series -- the series with the newest
     set first, and within each the newest set first, a set's "with
     variants" binder after its plain one."""
     e = html.escape
@@ -936,6 +982,20 @@ def _tiles(sets):
     return "".join(out)
 
 
+GEAR = ('<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/>'
+        '<circle cx="12" cy="12" r="2.5"/><path d="M12 5.500V2.500M12 21.500v-3M5.500 12h-3M21.500 12h-3'
+        'M7.400 7.400 5.300 5.300M18.700 18.700l-2.100-2.100M7.400 16.600l-2.100 2.100M18.700 5.300l-2.100 2.100"/></svg>')
+
+
+def _pocket_icon(cols, rows):
+    """A page of cols x rows pockets, as an icon."""
+    w, h = (20 - 2 * (cols - 1)) / cols, (24 - 2 * (rows - 1)) / rows
+    return ('<svg viewBox="0 0 20 24" aria-hidden="true">' + "".join(
+        f'<rect x="{x * (w + 2):.2f}" y="{y * (h + 2):.2f}" width="{w:.2f}" height="{h:.2f}" rx="1"/>'
+        for y in range(rows) for x in range(cols)) + "</svg>")
+
+
 def write_binder_html(sets, path, prices=None):
     """Write the binder page for `sets` (missing_cards.binder_data's list),
     with `prices` (card_prices.read_card_prices) for the inside covers' cost
@@ -944,28 +1004,35 @@ def write_binder_html(sets, path, prices=None):
     e = html.escape
     blob = json.dumps({"suffixes": PICTURE_SUFFIXES, "sets": sets}, ensure_ascii=False,
                       separators=(",", ":")).replace("</", "<\\/")
-    pockets = "".join(f'<label><input type="radio" name="pockets" value="{n}"><span>{n}</span></label>'
-                      for n in (4, 9, 12))
+    pockets = "".join(
+        f'<label title="{n} pockets a page"><input type="radio" name="pockets" value="{n}" '
+        f'aria-label="{n} pockets a page"><span>{_pocket_icon(cols, rows)}</span></label>'
+        for n, cols, rows in ((4, 2, 2), (9, 3, 3), (12, 3, 4)))
     body = (
         # The set's numbers are on its binder's inside cover.
         '<h1 class="vh">Binders</h1>'
+        '<div class="strip"><button type="button" id="setsleft" aria-label="Earlier in the list" hidden>‹</button>'
         f'<nav class="sets" id="sets" aria-label="Sets">{_tiles(sets)}</nav>'
-        '<div class="controls">'
-
-        f'<div class="seg" role="radiogroup" aria-label="Pockets per page">{pockets}</div>'
-        '<label class="switch"><input type="checkbox" id="secret"><i></i>Secret rares</label>'
-        '<label class="switch"><input type="checkbox" id="showprices"><i></i>Prices</label>'
-        '<input type="search" id="find" placeholder="Go to #" aria-label="Go to a card number or name">'
-        '</div>'
-        '<div class="legend"><span><i class="own"></i>Owned</span><span><i></i>Missing</span>'
-        '<span><i class="ord"></i>Missing, on order</span><span>×2 owned twice</span></div>'
+        '<button type="button" id="setsright" aria-label="More sets" hidden>›</button></div>'
         '<div class="binder" id="binder">'
         '<button type="button" id="prev" aria-label="Previous page">‹</button>'
         '<div class="book" id="book"><div class="rings" aria-hidden="true">'
         + "<span></span>" * 6 +
         '</div></div>'
         '<button type="button" id="next" aria-label="Next page">›</button></div>'
-        '<div class="below"><span id="where"></span><span id="here"></span></div>'
+        '<div class="below"><span id="where"></span>'
+        '<div class="controls">'
+        '<input type="search" id="find" placeholder="Go to #" aria-label="Go to a card number or name">'
+        f'<button type="button" id="gear" aria-label="Settings" title="Settings">{GEAR}</button></div>'
+        '<span id="here"></span></div>'
+        '<dialog id="settings" aria-labelledby="settingstitle"><div class="box">'
+        '<div class="top"><h2 id="settingstitle">Settings</h2>'
+        '<button type="button" class="close" aria-label="Close">×</button></div>'
+        '<div class="opt"><span>Pockets a page</span>'
+        f'<div class="pockets" role="radiogroup" aria-label="Pockets a page">{pockets}</div></div>'
+        '<label class="opt switch"><span>Secret rares</span><input type="checkbox" id="secret"><i></i></label>'
+        '<label class="opt switch"><span>Prices</span><input type="checkbox" id="showprices"><i></i></label>'
+        '</div></dialog>'
         '<dialog id="card" aria-label="Card"><div class="box">'
         '<button type="button" class="close" aria-label="Close">×</button>'
         '<div class="big"><img alt=""></div>'
