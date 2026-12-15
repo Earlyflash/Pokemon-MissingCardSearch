@@ -77,13 +77,24 @@ class DistributionTests(unittest.TestCase):
     def test_english_only_sets_are_english(self):
         listings = {"en": [{"id": "me04", "name": "Chaos Rising"}, {"id": "go", "name": "Pokémon GO"}],
                     "ja": [{"id": "S10b", "name": "Pokémon GO"}]}
-        cards = {("Chaos Rising", "English"): {"1": ["C", 1, "a"]},
-                 ("Chaos Rising", "Japanese"): {"1": ["C", 2, "a"], "15": ["DR", 1, "b"]},
-                 ("Pokémon GO", "Japanese"): {"1": ["SR", 1, "c"]}}
-        with patch.object(missing_cards, "_set_listing", side_effect=lambda lang: listings[lang]):
-            self.assertEqual(missing_cards.relabel_english(cards, {}), {
-                ("Chaos Rising", "English"): {"1": ["C", 3, "a"], "15": ["DR", 1, "b"]},
-                ("Pokémon GO", "Japanese"): {"1": ["SR", 1, "c"]}})
+        rows = [["Weedle", "Chaos Rising", "001", "English", "1", "C", ""],
+                ["Weedle", "Chaos Rising", "001", "Japanese", "2", "C", ""],
+                ["Pyroar", "Chaos Rising", "015", "Japanese", "1", "DR", ""],
+                ["Slaking V", "Pokémon GO", "079", "Japanese", "1", "SR", ""]]
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(missing_cards, "_set_listing", side_effect=lambda lang: listings[lang]):
+            export = os.path.join(d, "export.csv")
+            with open(export, "w", encoding="utf-8-sig", newline="") as f:
+                csv.writer(f).writerows([HEADER, *rows])
+            fix = missing_cards.language_fixer({})
+            self.assertEqual(missing_cards.read_cards(export, fix), {
+                ("Chaos Rising", "English"): {"1": ["C", 3, "Weedle"], "15": ["DR", 1, "Pyroar"]},
+                ("Pokémon GO", "Japanese"): {"79": ["SR", 1, "Slaking V"]}})
+            copies = {}
+            self.assertEqual(missing_cards.read_owned(export, copies=copies, language_of=fix), {
+                ("Chaos Rising", "English"): {"1", "15"}, ("Pokémon GO", "Japanese"): {"79"}})
+            # Copies under both languages add up, so two are spare.
+            self.assertEqual(copies[("Chaos Rising", "English")][("1", None)]["raw"], 3)
 
     def test_page(self):
         with tempfile.TemporaryDirectory() as d:

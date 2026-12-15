@@ -209,7 +209,7 @@ def basic_energy_number(product_name):
     return BASIC_ENERGY_NUMBERS.get(m.group(1), "") if m else ""
 
 
-def read_owned(csv_path, finishes=None, copies=None, rarities=None):
+def read_owned(csv_path, finishes=None, copies=None, rarities=None, language_of=None):
     """Read a RareCandyExporter CSV. Returns {(set_name, language): set of
     normalized card numbers owned}. Rows with no set name or card number
     (untracked cards) can't be matched to a set list, so they're skipped,
@@ -227,7 +227,9 @@ def read_owned(csv_path, finishes=None, copies=None, rarities=None):
 
     Pass a dict as `rarities` to also get {(set_name, language): {number:
     the export's rarity code ("C", "DR", "SAR", ...)}}, for the binder
-    page's holo cards (see is_holo)."""
+    page's holo cards (see is_holo).
+
+    `language_of` corrects the export's languages (see language_fixer)."""
     owned, seen = {}, {}
     skipped = 0
     with open(csv_path, newline="", encoding="utf-8-sig") as f:
@@ -245,6 +247,8 @@ def read_owned(csv_path, finishes=None, copies=None, rarities=None):
             if quantity <= 0:
                 continue
             language = (row.get("Language") or "").strip() or "English"
+            if language_of:
+                language = language_of(set_name, language)
             if copies is not None:
                 finish = (row.get("Material/Finish") or "").strip()
                 got = copies.setdefault((set_name, language), {}).setdefault(
@@ -865,18 +869,10 @@ def write_binder_cards_csv(results, path):
 # are TCGdex's, except for the three with no id, which it doesn't have
 # (Bulbapedia's).
 JA_RELEASES = {
-    "Mega Evolution Promos": ("M-P", "2025-07-28"),
-    "White Flare": ("SV11W", "2025-06-06"),
-    "Glory of Team Rocket": ("SV10", "2025-04-18"),
-    "Wild Force": ("SV5K", "2024-01-26"),
-    "Ruler of the Black Flame": ("SV3", "2023-07-28"),
-    "Triplet Beat": ("SV1a", "2023-03-10"),
     "Thunder Knuckle": ("BW8b", "2012-12-14"),
     "Bonds to the End of Time": ("", "2008-12-26"),
     "Moonlit Pursuit": ("", "2007-10-26"),
     "Diamond & Pearl Promos": ("", "2006-12-01"),
-    "Split Earth": ("E4", "2002-08-23"),
-    "Gold, Silver, to a New World...": ("neo1", "2000-02-04"),
 }
 
 
@@ -896,11 +892,12 @@ def set_release(set_name, language, set_map):
     return set_id, ""
 
 
-def read_cards(csv_path):
+def read_cards(csv_path, language_of=None):
     """Every card in the export, also those read_owned can't match to a set
     list: {(set_name, language): {number, or name if it has none: [rarity
     code or "", copies, name]}}. Sealed products, which have neither a number nor
-    a rarity, are left out; so do some Energy cards, which aren't."""
+    a rarity, are left out; so do some Energy cards, which aren't. `language_of`
+    is as for read_owned."""
     sets = {}
     with open(csv_path, newline="", encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
@@ -917,29 +914,31 @@ def read_cards(csv_path):
             if quantity <= 0:
                 continue
             language = (row.get("Language") or "").strip() or "English"
+            if language_of:
+                language = language_of(set_name, language)
             card = sets.setdefault((set_name, language), {}).setdefault(number or name, ["", 0, name])
             card[0] = card[0] or rarity
             card[1] += quantity
     return sets
 
 
-def relabel_english(cards, set_map):
-    """`cards` (see read_cards) with Japanese cards from sets that only came
-    out in English counted as English. RareCandyExporter takes a card's
-    language from its picture, and calls it Japanese if it can't tell."""
-    out = {}
-    for (set_name, language), owned in cards.items():
-        if (language.lower() == "japanese" and set_name not in JA_RELEASES
-                and not mapped_code(set_map, set_name, language)
-                and not _exact_match(set_name, "name", ("ja",))
-                and _exact_match(set_name, "name", ("en",))):
-            language = "English"
-        group = out.setdefault((set_name, language), {})
-        for number, (rarity, copies, name) in owned.items():
-            card = group.setdefault(number, ["", 0, name])
-            card[0] = card[0] or rarity
-            card[1] += copies
-    return out
+def language_fixer(set_map):
+    """A function giving the language to file a card under from its (set
+    name, language) in the export: English for a Japanese one from a set that
+    only came out in English. RareCandyExporter takes a card's language from
+    its picture, and calls it Japanese if it can't tell."""
+    known = {}
+
+    def fix(set_name, language):
+        key = (set_name, language)
+        if key not in known:
+            english = (language.lower() == "japanese" and set_name not in JA_RELEASES
+                       and not mapped_code(set_map, set_name, language)
+                       and not _exact_match(set_name, "name", ("ja",))
+                       and _exact_match(set_name, "name", ("en",)))
+            known[key] = "English" if english else language
+        return known[key]
+    return fix
 
 
 RARITY_SETS_DAYS = 7  # how long set_rarities' answers are kept
@@ -987,7 +986,6 @@ def write_distribution_csv(cards, results, set_map, path, cards_path=None):
     in missing_cards.csv's columns plus its rarity, copies and picture, for
     the page's pictures and for price_search.py. Returns the sets written."""
     listed = []
-    cards = relabel_english(cards, set_map)
     checked = {(r["set_name"], r["language"]): r for r in results}
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
@@ -1771,20 +1769,21 @@ def main(argv=None):
         run_exporter(args.profile, args.export_csv, headful=args.headful)
         csv_path = args.export_csv
 
-    finishes, copies, rarities = {}, {}, {}
-    owned = read_owned(csv_path, finishes, copies, rarities)
-    if args.sets:
-        wanted = {s.lower() for s in args.sets}
-        owned = {k: v for k, v in owned.items() if k[0].lower() in wanted}
-    if not owned:
-        sys.exit("No matching sets found in the export.")
-
     set_map = load_set_map(args.set_map)
     for m in args.maps:
         name, sep, code = m.partition("=")
         if not sep or not name.strip() or not code.strip():
             sys.exit(f'Invalid --map "{m}": expected "Set Name=CODE".')
         set_map.setdefault("cli", {})[name.strip().lower()] = code.strip()
+
+    language_of = language_fixer(set_map)
+    finishes, copies, rarities = {}, {}, {}
+    owned = read_owned(csv_path, finishes, copies, rarities, language_of)
+    if args.sets:
+        wanted = {s.lower() for s in args.sets}
+        owned = {k: v for k, v in owned.items() if k[0].lower() in wanted}
+    if not owned:
+        sys.exit("No matching sets found in the export.")
 
     results, unmatched = find_missing(owned, set_map, finishes, copies)
     if args.prune_ordered:
@@ -1836,7 +1835,7 @@ def main(argv=None):
                                       cache_reverse_pictures(folder, variant_sets)), binder_html,
                           prices_for(folder, binder=True))
     print(f"Wrote {n} binder(s) to {binder_html}")
-    cards = read_cards(csv_path)
+    cards = read_cards(csv_path, language_of)
     if args.sets:
         cards = {k: v for k, v in cards.items() if k[0].lower() in wanted}
     distribution = os.path.join(folder, DISTRIBUTION_NAME)

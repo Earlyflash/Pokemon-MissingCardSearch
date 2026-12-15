@@ -569,8 +569,7 @@ Sealed products aren't counted.
 
 Rarities are the export's, in the letters the cards print; where it gives
 none, TCGdex's is used, and cards with neither (such as the base cards of the
-Japanese 30th Celebration and MEGA Dream ex) are counted as Common. Cards the export calls Japanese from sets that only came out in
-English are counted as English, as the exporter says Japanese when it can't tell. Release dates are TCGdex's. Japanese sets
+Japanese 30th Celebration and MEGA Dream ex) are counted as Common.  Release dates are TCGdex's. Japanese sets
 it can't be asked about by name are listed in `JA_RELEASES` in
 `missing_cards.py`; a set with no date known goes last.
 
@@ -882,6 +881,11 @@ what's waiting.
    reported as unmatched rather than checked against the wrong list.
 4. Card numbers are compared with leading zeros and `/total` suffixes
    ignored, so RareCandy's `76` matches TCGdex's `076`.
+
+The export calls a card Japanese when it can't tell its language from its
+picture, so a "Japanese" card from a set that only came out in English (its
+name is one of TCGdex's English sets and not a Japanese one) is taken to be
+English, on every page.
 
 ## When a set isn't found
 
