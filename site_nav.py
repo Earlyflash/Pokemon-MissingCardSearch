@@ -26,6 +26,9 @@ ICONS = {
     # A price tag.
     "tag": '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/>'
            '<circle cx="7.5" cy="7.5" r="1.5"/>',
+    # An open binder: two pages either side of the rings.
+    "binder": '<path d="M2 5h8a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H2z"/>'
+              '<path d="M22 5h-8a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h8z"/>',
     # Two arrows passing each other: trading.
     "swap": '<path d="M4 8h15l-4-4"/><path d="M20 16H5l4 4"/>',
 }
@@ -38,6 +41,7 @@ BALL = ('<svg class="ball" viewBox="0 0 24 24" aria-hidden="true">'
 # (file, name, icon), in the homepage's order.
 PAGES = (("missing_cards.html", "Missing cards", "cards"),
          ("price_table.html", "Prices", "tag"),
+         ("binder.html", "Binders", "binder"),
          ("spares.html", "Spares", "swap"))
 
 # Its own colours and type, so it looks the same whatever the page's style

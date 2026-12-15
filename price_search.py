@@ -35,9 +35,10 @@ from decimal import Decimal, ROUND_HALF_UP
 import marketplaces
 from marketplaces.base import (FINISH_NORMAL, MATCH_LEVELS, MATCH_UNCERTAIN, MissingCard, Offer,
                                SearchContext, finish_key)
-from card_prices import SPARE_PRICES_NAME, read_card_prices, refresh_html
+from card_prices import BINDER_PRICES_NAME, SPARE_PRICES_NAME, read_card_prices, refresh_html
 import site_nav
 import spares_page
+import binder_page
 from data_dir import data_path, ensure_parent, pages_path
 from ordered import read_ordered, read_ordered_shops
 
@@ -411,6 +412,38 @@ def spares_paths(args):
                                                   SPARE_PRICES_NAME))
 
 
+def binder_paths(args):
+    """(binder_cards.csv from missing_cards.py, binder_prices.csv to
+    write): next to the missing cards file and --guide-out."""
+    return (os.path.join(os.path.dirname(os.path.abspath(args.missing_json)), "binder_cards.csv"),
+            os.path.join(os.path.dirname(os.path.abspath(args.guide_out)), BINDER_PRICES_NAME))
+
+
+def price_binder(plugins, make_ctx, currency, args):
+    """Price every card of the binder page's sets (missing_cards.py's
+    binder_cards.csv) with PulseAPI into binder_prices.csv, for the page's
+    price labels and its inside covers' totals. The sets were read for the
+    missing cards already, so this costs few requests if any. Returns the
+    number of prices written, or None if nothing was priced."""
+    pulse = next((p for p in plugins if p.id == "pulseapi"), None)
+    cards_in, prices_out = binder_paths(args)
+    if pulse is None or not os.path.isfile(cards_in):
+        return None
+    groups = load_missing(cards_in, args.sets)
+    if not groups:
+        return None
+    print(f"Pricing the binder page's {sum(len(cards) for _, cards in groups)} card(s) "
+          "with PulseAPI...")
+    found, failures = run_plugin(pulse, groups, make_ctx(pulse))
+    rates = exchange_rates({o.currency.upper() for _, o in found}, currency)
+    ranked = rank_offers(groups, found, rates, args.include_uncertain)
+    ensure_parent(prices_out)
+    rows = write_csv(groups, ranked, currency, prices_out)
+    failed = f" ({failures} set(s) failed)" if failures else ""
+    print(f"Wrote {rows} binder price(s){failed} to {os.path.abspath(prices_out)}")
+    return rows
+
+
 def price_spares(plugins, make_ctx, currency, args):
     """Price the cards in missing_cards.py's spares.csv with PulseAPI, if it
     ran, into spare_prices.csv (price_guide.csv's columns) for the overview's
@@ -442,13 +475,20 @@ def price_spares(plugins, make_ctx, currency, args):
 
 
 def refresh_overview(args):
-    """Put the prices just written into missing_cards.html (in pages/ next
-    to the missing cards file), if missing_cards.py has written one there."""
+    """Put the prices just written into missing_cards.html and binder.html
+    (in pages/ next to the missing cards file), where missing_cards.py has
+    written them."""
     overview = pages_path(os.path.dirname(os.path.abspath(args.missing_json)),
                           "missing_cards.html")
-    if refresh_html(overview, read_card_prices(args.out, args.guide_out,
-                                               spares_path=spares_paths(args)[1])):
+    prices = read_card_prices(args.out, args.guide_out, spares_path=spares_paths(args)[1])
+    if refresh_html(overview, prices):
         print(f"Updated the prices on {overview}")
+    # The binder page has every card's price too, for its labels and totals.
+    binder = os.path.join(os.path.dirname(overview), binder_page.PAGE_NAME)
+    if refresh_html(binder, read_card_prices(args.out, args.guide_out,
+                                             spares_path=spares_paths(args)[1],
+                                             binder_path=binder_paths(args)[1])):
+        print(f"Updated the prices on {binder}")
 
 
 CURRENCY_SYMBOLS = {"GBP": "£", "EUR": "€", "USD": "$", "JPY": "¥"}
@@ -885,6 +925,7 @@ def main(argv=None):
                ordered=read_ordered_shops(args.ordered))
     print(f"Wrote the price table to {os.path.abspath(html_out)}")
     price_spares(plugins, make_ctx, currency, args)
+    price_binder(plugins, make_ctx, currency, args)
     refresh_overview(args)
 
 if __name__ == "__main__":

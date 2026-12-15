@@ -32,6 +32,9 @@ OFFERS_NAME = "offers.csv"
 GUIDE_NAME = "price_guide.csv"
 SPARE_PRICES_NAME = "spare_prices.csv"
 BLOCK_ID = "card-prices"
+# price_search.py's PulseAPI prices for every card the binder page shows
+# (missing_cards.py's binder_cards.csv), in spare_prices.csv's format.
+BINDER_PRICES_NAME = "binder_prices.csv"
 _BLOCK = re.compile(r'<script id="' + BLOCK_ID + r'" type="application/json">.*?</script>', re.S)
 _TREND = re.compile(r"\btrend ([A-Z]{3}) ([\d.]+)")
 
@@ -70,13 +73,14 @@ def _shop_names():
         return {}
 
 
-def read_card_prices(offers_path, guide_path, names=None, spares_path=None):
+def read_card_prices(offers_path, guide_path, names=None, spares_path=None, binder_path=None):
     """{"asof": "15 Nov, 07:31" or None, "currency": "GBP",
         "cards": {card id: {"pulse": [price, url, hover], "cm": [price, url, hover],
                             "low": [price, url, hover]}}}
     from price_search.py's CSVs; a card only has the prices that were found.
-    Spares (`spares_path`) only have "pulse". Prices are strings with two
-    decimals."""
+    Spares (`spares_path`) and the binder page's cards (`binder_path`,
+    every card of the sets it shows, in spare_prices.csv's format) only
+    have "pulse". Prices are strings with two decimals."""
     names = _shop_names() if names is None else names
     cards, currency = {}, None
 
@@ -105,9 +109,11 @@ def read_card_prices(offers_path, guide_path, names=None, spares_path=None):
             put(r["TCGdex Card ID"], "cm", price, [r["URL"], hover])
 
     spares = read_spare_prices(spares_path) if spares_path else None
-    for card_id, (price, url, hover) in (spares or {}).get("cards", {}).items():
-        currency = currency or spares["currency"]
-        put(card_id, "pulse", Decimal(price), [url, hover])
+    binder = read_spare_prices(binder_path) if binder_path else None
+    for more in (spares, binder):
+        for card_id, (price, url, hover) in (more or {}).get("cards", {}).items():
+            currency = currency or more["currency"]
+            put(card_id, "pulse", Decimal(price), [url, hover])
 
     offers, ocol = _rows(offers_path)
     counts = {}
@@ -126,7 +132,8 @@ def read_card_prices(offers_path, guide_path, names=None, spares_path=None):
 
     times = [t for t in (_mtime(guide_path) if guide else None,
                          _mtime(offers_path) if offers else None,
-                         _mtime(spares_path) if spares and spares["cards"] else None) if t]
+                         _mtime(spares_path) if spares and spares["cards"] else None,
+                         _mtime(binder_path) if binder and binder["cards"] else None) if t]
     return {"asof": f"{max(times):%d %b, %H:%M}" if times else None,
             "currency": currency or "GBP", "cards": cards}
 
@@ -150,11 +157,12 @@ def read_spare_prices(path):
             "currency": col[len("Price ("):-1] if col else "GBP", "cards": cards}
 
 
-def prices_for(folder):
+def prices_for(folder, binder=False):
     """read_card_prices for the CSVs in `folder` (price_search.py's default
-    names)."""
+    names), with every binder card's price too for the binder page."""
     return read_card_prices(os.path.join(folder, OFFERS_NAME), os.path.join(folder, GUIDE_NAME),
-                            spares_path=os.path.join(folder, SPARE_PRICES_NAME))
+                            spares_path=os.path.join(folder, SPARE_PRICES_NAME),
+                            binder_path=os.path.join(folder, BINDER_PRICES_NAME) if binder else None)
 
 
 def prices_block(prices):

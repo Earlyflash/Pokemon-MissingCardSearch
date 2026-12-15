@@ -1,5 +1,5 @@
 #!/bin/sh
-# Uploads missing_cards.html, price_table.html and spares.html from ~/PokemonData/pages (or
+# Uploads missing_cards.html, price_table.html, binder.html and spares.html from ~/PokemonData/pages (or
 # $POKEMON_DATA_DIR/pages) to Cloudflare Pages, with a homepage (homepage.py) linking
 # them, so they can be read from anywhere without opening up this machine.
 # It also uploads site/ucp-agent.json, the agent profile Shopify's catalog
@@ -32,7 +32,7 @@ fi
 SITE="$(mktemp -d)" || exit 1
 trap 'rm -rf "$SITE"' EXIT
 found=""
-for page in missing_cards.html price_table.html spares.html; do
+for page in missing_cards.html price_table.html binder.html spares.html; do
     if [ -f "$DATA_DIR/pages/$page" ]; then
         cp "$DATA_DIR/pages/$page" "$SITE/" && found="$found $page"
     else

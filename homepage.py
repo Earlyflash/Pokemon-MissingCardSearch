@@ -39,6 +39,8 @@ PAGES = {
                            "is to done and the cards still to find.", "#1f9d63"),
     "price_table.html": ("Shopping", "Prices", "What the missing cards cost: every shop listing "
                          "found overnight, with Cardmarket and Pulse to compare.", "#df7a22"),
+    "binder.html": ("Collection", "Binders", "Each set as it sits in its binder: what's in the "
+                    "pockets and what's still to fill.", "#7c5cff"),
     "spares.html": ("Trading", "Spares", "Cards you own more than once, priced to trade or sell.",
                     "#1a7fd4"),
 }

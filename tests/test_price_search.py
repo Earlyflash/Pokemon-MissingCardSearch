@@ -298,12 +298,16 @@ class RankingTests(unittest.TestCase):
 
 class MainTests(unittest.TestCase):
     def run_main(self, *extra, plugins=None, guide_csv=None, html_out=None, missing=MISSING,
-                 env_file=os.devnull, ordered=os.devnull):
+                 env_file=os.devnull, ordered=os.devnull, binder=None):
         out_csv = tempfile.NamedTemporaryFile(suffix=".csv", delete=False).name
         html_out = html_out or tempfile.NamedTemporaryFile(suffix=".html", delete=False).name
         guide_csv = guide_csv or tempfile.NamedTemporaryFile(suffix=".csv", delete=False).name
         plugins = plugins or {"jpshop": JapanShop(), "euroshop": EuroShop(), "keyed": KeyedShop()}
+        # No binder card list unless the test gives one: the temp folder is shared.
+        binder = binder or (os.path.join(tempfile.gettempdir(), "no-such-binder_cards.csv"),
+                            os.path.join(tempfile.gettempdir(), "no-such-binder_prices.csv"))
         with patch.object(marketplaces, "discover", return_value=plugins), \
+                patch.object(price_search, "binder_paths", return_value=binder), \
                 patch.object(price_search, "fetch_rate", side_effect=lambda s, d: RATES[(s, d)]), \
                 patch.dict(os.environ, {}, clear=False), redirect_stdout(io.StringIO()) as out, \
                 redirect_stderr(io.StringIO()) as err:
@@ -401,6 +405,27 @@ class MainTests(unittest.TestCase):
         self.assertEqual([(r["TCGdex Card ID"], r["Marketplace"], r["Price (GBP)"]) for r in rows],
                          [("M2a-001", "pulseapi", "2.50")])
         self.assertIn("Pricing 1 spare card(s) with PulseAPI", out)
+
+    def test_binder_cards_are_priced_by_pulseapi(self):
+        class Pulse(PriceGuide):
+            id, name = "pulseapi", "PulseAPI"
+
+            def search_set(self, cards, ctx):
+                return [Offer(marketplace="", card_id=c.card_id, url="p", price=Decimal("1.25"),
+                              currency="GBP", title="UK market price") for c in cards]
+
+        with tempfile.TemporaryDirectory() as d:
+            cards, prices = os.path.join(d, "binder_cards.csv"), os.path.join(d, "binder_prices.csv")
+            with open(cards, "w", encoding="utf-8-sig", newline="") as f:
+                f.write("Set Name,TCGdex Set,Language,Card Number,Card Name,TCGdex Card ID,English Name\n"
+                        "MEGA Dream ex,M2a,Japanese,001,フシギダネ,M2a-001,Bulbasaur\n"
+                        "MEGA Dream ex,M2a,Japanese,250,x,M2a-250,\n")
+            _, out = self.run_main(plugins={"pulseapi": Pulse()}, binder=(cards, prices))
+            with open(prices, encoding="utf-8-sig") as f:
+                rows = list(csv.DictReader(f))
+        self.assertEqual([(r["TCGdex Card ID"], r["Price (GBP)"]) for r in rows],
+                         [("M2a-001", "1.25"), ("M2a-250", "1.25")])
+        self.assertIn("Pricing the binder page's 2 card(s) with PulseAPI", out)
 
     def test_no_spares_priced_without_pulseapi(self):
         with tempfile.TemporaryDirectory() as d:

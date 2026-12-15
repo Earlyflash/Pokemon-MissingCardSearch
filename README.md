@@ -41,7 +41,7 @@ variable), which is created on first use: the RareCandy export and login
 session, `missing_cards.csv`, `ordered.txt`, `ordered_arrived.txt` and `emails_filed.txt`,
 `spares.csv`, `offers.csv`, `price_guide.csv`, `spare_prices.csv`, `deals_alerted.txt`,
 `.env` and the `.price_cache/` folder, plus three folders: `pages/` (the HTML
-pages `missing_cards.html`, `price_table.html` and `spares.html`),
+pages `missing_cards.html`, `price_table.html`, `binder.html` and `spares.html`),
 `cardmarket/` (the Cardmarket wants list) and `logs/` (`nightly_search.log`,
 `nightly_orders.log` and `nightly_problems.txt`). Every
 default path below is in that folder, and a file given on the command line
@@ -506,9 +506,44 @@ own address), `DEALS_MIN_UNDER` (a percentage; default 0, any amount under)
 and `DEALS_EVERY_DAY=1` to email every morning there are any deals. What it
 did goes to `logs/nightly_search.log`.
 
+#### The binder page (binder.html)
+
+To check a binder on the shelf against what you own, `binder.html` (written
+with the other pages, for the sets at least 70% complete, or `--min-complete`)
+lays each set out a card to a pocket in set order: owned cards in full,
+missing ones as a faint picture in an empty sleeve, outlined and tagged if
+they're on order (`ordered.txt`), and spares with how many copies you have.
+Hover over a card for its name in Japanese and English.
+
+Pick a set from the tiles at the top (its logo, English name and how much
+of it you own). Its binder starts closed, the cover being the set's logo
+over its next-to-last card (usually the special art rare); open it and it shows two pages at
+a time, page 1 alone on the right as in a real binder (one page at a time
+on a phone). The inside cover has the set's numbers: cards (and how many
+are secret rares), owned, missing, on order, spare copies, pages, what the
+owned cards are worth and roughly what the rest cost at PulseAPI's UK
+market prices (cards on order left out). Choose 4, 9 or 12 pockets a page,
+whether the secret rares (cards numbered past the set's printed count) are
+in the binder, and **Prices** to label each card with its PulseAPI price;
+type a number or name in **Go to #** to find a card's page. Turn pages with
+the arrows, the ← → keys or a swipe. The choices are remembered, and the
+set is in the address (`binder.html#M7-Japanese`).
+
+A set whose export says which finish each copy is (MEGA Dream ex) has a
+second binder, **with variants**, a pocket per print: the main numbering's
+cards that aren't ex, each followed by its Energy and Ball reverse holos,
+then the main numbering's ex cards from the top of a new page, then the
+ARs and up in number order. Reverse holos aren't priced, as PulseAPI's
+price is the normal print's.
+
+The prices come from `price_search.py`: `missing_cards.py` lists every card
+of the binder sets in `binder_cards.csv`, the overnight search prices them
+with PulseAPI into `binder_prices.csv` (reusing the sets it reads for the
+missing cards, so it costs few requests), and puts them in the page.
+
 ### Reading the pages online
 
-`publish.sh` uploads `missing_cards.html`, `price_table.html` and `spares.html` (from
+`publish.sh` uploads `missing_cards.html`, `price_table.html`, `binder.html` and `spares.html` (from
 `~/PokemonData/pages`) to
 [Cloudflare Pages](https://pages.cloudflare.com) with a homepage linking
 them (`homepage.py`: a tile per page with its headline numbers, such as the

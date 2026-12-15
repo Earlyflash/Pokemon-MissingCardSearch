@@ -104,6 +104,11 @@ def setUpModule():
                            os.path.join(_PRINTS_DIR.name, "missing_cards.html"))
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
+    # Nor the binder page and the card list for its prices.
+    for name, file in (("BINDER_HTML_NAME", "binder.html"), ("BINDER_CARDS_NAME", "binder_cards.csv")):
+        patcher = patch.object(missing_cards, name, os.path.join(_PRINTS_DIR.name, file))
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
     # Nor the real English names cache in ~/PokemonData.
     patcher = patch.object(missing_cards, "DEFAULT_NAMES_CACHE",
                            os.path.join(_PRINTS_DIR.name, "english_names.json"))
@@ -194,6 +199,14 @@ class ReadOwnedTests(unittest.TestCase):
             ("MEGA Dream ex", "Japanese"): {"1"},
             ("Mega Evolution", "English"): {"1"},
         })
+
+    def test_rarities(self):
+        path = write_export([("Bulbasaur", "MEGA Dream ex", "001", "Japanese", 1)])
+        rarities = {}
+        with redirect_stdout(io.StringIO()):
+            missing_cards.read_owned(path, rarities=rarities)
+        os.unlink(path)
+        self.assertEqual(rarities, {("MEGA Dream ex", "Japanese"): {"1": "C"}})
 
     def test_basic_energy_with_no_number_is_numbered_by_type(self):
         path = write_export([

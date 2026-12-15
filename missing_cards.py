@@ -62,7 +62,8 @@ from marketplaces.cardmarket import (PLUGIN as CARDMARKET, PRODUCTS_URL,  # noqa
                                      card_variants, product_id)
 from card_prices import SPARE_PRICES_NAME, prices_block, prices_for, read_spare_prices  # noqa: E402
 from rarity import BADGE_CSS, rarity_badge  # noqa: E402
-from spares_page import write_spares_html  # noqa: E402
+from spares_page import LANGUAGE_CODES, write_spares_html  # noqa: E402
+from binder_page import PAGE_NAME as BINDER_HTML_NAME, PICTURE_SUFFIXES, write_binder_html  # noqa: E402
 import site_nav  # noqa: E402
 from ordered import card_key, default_arrived_path, prune_arrived, read_ordered_shops  # noqa: E402
 
@@ -88,6 +89,8 @@ SPARES_NAME = "spares.csv"
 SPARES_COLUMNS = [*OUT_COLUMNS, "Finish", "Spares", "Purchase Price", "Base Set", "Picture",
                   "Large Picture", "Rarity"]
 SPARES_HTML_NAME = "spares.html"
+# Every card the binder page shows, for price_search.py to price.
+BINDER_CARDS_NAME = "binder_cards.csv"
 HTML_NAME = "missing_cards.html"
 
 # TCGdex has pictures for English cards but none for Japanese ones, which
@@ -200,7 +203,7 @@ def basic_energy_number(product_name):
     return BASIC_ENERGY_NUMBERS.get(m.group(1), "") if m else ""
 
 
-def read_owned(csv_path, finishes=None, copies=None):
+def read_owned(csv_path, finishes=None, copies=None, rarities=None):
     """Read a RareCandyExporter CSV. Returns {(set_name, language): set of
     normalized card numbers owned}. Rows with no set name or card number
     (untracked cards) can't be matched to a set list, so they're skipped,
@@ -214,7 +217,11 @@ def read_owned(csv_path, finishes=None, copies=None):
     Pass a dict as `copies` to also get {(set_name, language): {(number,
     finish key or None): {"raw": copies ungraded, "graded": copies graded,
     "paid": the first purchase price given, "finish": the export's
-    wording}}}, for working out spares (see find_missing)."""
+    wording}}}, for working out spares (see find_missing).
+
+    Pass a dict as `rarities` to also get {(set_name, language): {number:
+    the export's rarity code ("C", "DR", "SAR", ...)}}, for the binder
+    page's holo cards (see is_holo)."""
     owned, seen = {}, {}
     skipped = 0
     with open(csv_path, newline="", encoding="utf-8-sig") as f:
@@ -240,6 +247,9 @@ def read_owned(csv_path, finishes=None, copies=None):
                 got["graded" if (row.get("Grading Company") or "").strip() else "raw"] += quantity
                 got["paid"] = got["paid"] or (row.get("Purchase Price") or "").strip() or None
             owned.setdefault((set_name, language), set()).add(number)
+            rarity = (row.get("Rarity") or "").strip()
+            if rarities is not None and rarity:
+                rarities.setdefault((set_name, language), {})[number] = rarity
             seen.setdefault((set_name, language), {}).setdefault(number, set()).add(
                 finish_key(row.get("Material/Finish")))
     if finishes is not None:
@@ -438,8 +448,9 @@ def cardmarket_products():
 
 
 def add_english_names(results, cache_path=None, spares_only=()):
-    """Set c["name_en"] on every missing card and spare in `results`, and on
-    just the spares of those in `spares_only`. English-dataset cards already
+    """Set c["name_en"] on every card (see find_missing's "cards"), missing
+    card and spare in `results`, and on just the spares of those in
+    `spares_only`. English-dataset cards already
     have it; for the rest it's looked up via each card's Cardmarket product
     (one TCGdex request per card, run concurrently, plus Cardmarket's product
     list: see cardmarket_products). Cards it can't resolve are left with name_en None.
@@ -450,8 +461,10 @@ def add_english_names(results, cache_path=None, spares_only=()):
     network hiccup, or a set too new for TCGdex to link to Cardmarket)."""
     cache = _read_names_cache(cache_path) if cache_path else {}
     todo, prints = [], {}
+    # Every card of the set, owned too, for the binder page's tooltips.
     cards = [(r, c) for r in results
-             for c in [*r["missing"], *r.get("prints", ()), *r.get("spares", ())]]
+             for c in [*r["missing"], *r.get("prints", ()), *r.get("spares", ()),
+                       *r.get("cards", ())]]
     cards += [(r, c) for r in spares_only for c in r.get("spares", ())]
     for r, c in cards:
         if r["tcgdex_lang"] == "en" or r.get("source") == "scrydex":
@@ -651,16 +664,16 @@ def find_missing(owned, set_map, finishes=None, copies=None):
         listed = {normalize_number(c.get("localId")): c for c in cards}
         missing = sorted((c for n, c in listed.items() if n not in numbers),
                          key=lambda c: _sort_key(normalize_number(c.get("localId"))))
-        by_print = missing
+        by_print, prints, owned_finishes = missing, {}, {}
         keys = [card_key(c.get("id")) for c in listed.values() if c.get("id")]
         if (set_name, language) in finishes:
             print(f"[set] Checking every print of {len(listed)} card(s) for the wants list: "
                   "the export says which finish each copy is...")
             prints = card_prints(listed.values(), lang_used)
             # Missing cards with reverse holos come back as every print.
-            found, no_finish = missing_prints(
-                listed, {**{n: set() for n in listed if n not in numbers},
-                         **finishes[(set_name, language)]}, prints)
+            owned_finishes = {**{n: set() for n in listed if n not in numbers},
+                              **finishes[(set_name, language)]}
+            found, no_finish = missing_prints(listed, owned_finishes, prints)
             order = {key: i for i, key in enumerate((None, *FINISHES))}
             by_print = sorted([c for c in missing if c.get("id") not in prints] + found,
                               key=lambda c: (_sort_key(normalize_number(c.get("localId"))),
@@ -689,6 +702,11 @@ def find_missing(owned, set_map, finishes=None, copies=None):
             "card_keys": keys, "series": series_name(detail, lang_used),
             "released": detail.get("releaseDate") or "",
             "spares": spares, "source": source,
+            # For the binder page (see binder_data).
+            "cards": sorted(listed.values(),
+                            key=lambda c: _sort_key(normalize_number(c.get("localId")))),
+            "owned_numbers": set(numbers), "official": official,
+            "variants": prints, "owned_finishes": owned_finishes, "logo": detail.get("logo"),
         })
     return results, unmatched
 
@@ -809,6 +827,22 @@ def write_spares_csv(results, path):
     return copies
 
 
+def write_binder_cards_csv(results, path):
+    """Every card of the sets in `results` (the binder page's), in
+    missing_cards.csv's columns, for price_search.py to price with PulseAPI
+    into binder_prices.csv for the page. Returns the cards written."""
+    n = 0
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(OUT_COLUMNS)
+        for r in results:
+            for c in r.get("cards", ()):
+                w.writerow([r["set_name"], r["set_id"], r["language"], c.get("localId", ""),
+                            c.get("name", ""), c.get("id", ""), c.get("name_en") or ""])
+                n += 1
+    return n
+
+
 def write_json(results, unmatched, path, below=(), min_complete=0):
     """Machine-readable version of the report, grouped by set, for downstream
     tools (e.g. marketplace search). Rarity is TCGdex's (see add_rarities),
@@ -862,6 +896,147 @@ def card_images(r, c):
                 f"{normalize_number(c['localId']).lower()}")
         return f"{base}/medium", f"{base}/large"
     return None, None
+
+
+def set_logo(r):
+    """The set's logo picture URL, or None: scrydex's for a Japanese set
+    (TCGdex has none for them), else TCGdex's."""
+    if r.get("tcgdex_lang") == "ja":
+        return f"{SCRYDEX_IMAGES}/{r['set_id'].lower()}_ja-logo/logo"
+    return f"{r['logo']}.webp" if r.get("logo") else None
+
+
+def _picture_base(r, c):
+    """(base URL, index into binder_page.PICTURE_SUFFIXES) for a card's
+    pictures, as card_images makes them, or (None, 0)."""
+    small, _ = card_images(r, c)
+    if not small:
+        return None, 0
+    for i, (suffix, _) in enumerate(PICTURE_SUFFIXES):
+        if small.endswith(suffix):
+            return small[: -len(suffix)], i
+    return None, 0
+
+
+def _is_ex(c):
+    """An ex card ("Pikachu ex", "ピカチュウex", "メガリザードンXex"), but not
+    a name that only ends in the letters ("Pokédex")."""
+    return bool(re.search(r"(?:^|[^a-z])ex$", (c.get("name") or "").strip()))
+
+
+# Rarities whose cards aren't holo: RareCandy's codes and TCGdex's names.
+NOT_HOLO = {"c", "u", "common", "uncommon", "none"}
+
+
+def is_holo(c, rarity, past_printed, variant=None):
+    """Whether a card (or its `variant` print) is holo, for the binder
+    page's sparkle: every reverse holo and card numbered past the set's
+    printed count; otherwise by its rarity (the export's code, or TCGdex's
+    name), anything above uncommon, and with no rarity known, ex cards."""
+    if variant or past_printed:
+        return True
+    if rarity:
+        return rarity.strip().lower() not in NOT_HOLO
+    return _is_ex(c)
+
+
+def binder_data(results, ordered=None, rarities=None):
+    """Every set in `results` for binder_page.write_binder_html: a dict per
+    binder with key (for the page's address), name, code, lang, series,
+    released and cards, a dict per pocket in binder order. A card's keys are
+    kept short, as there are thousands: n (number), a (name), e (English
+    name, if known and different), o (1 if owned), x (spare copies), d
+    (its TCGdex id, which its price is under), r
+    (shops it's on order from, [] if no shop was noted), s (1 if numbered
+    past the set's printed count: a secret rare), v (the reverse holo it
+    is), h (1 if it's holo, see is_holo; `rarities` is read_owned's), i
+    and k (picture base URL and suffix pair, see _picture_base), b
+    (1 if it starts a new page, the pockets before it left empty).
+
+    Each set is in number order. A set whose export says each copy's
+    finish (MEGA Dream ex) gets a second binder too, "with variants", laid
+    out as that binder is: the main numbering's cards that aren't ex, each
+    followed by its reverse holos, then the main numbering's ex cards from
+    the top of a new page, then everything numbered past it (ARs and up)."""
+    ordered, rarities = ordered or {}, rarities or {}
+    out = []
+    for r in results:
+        if not r.get("cards"):
+            continue
+        export_rarity = rarities.get((r["set_name"], r["language"]), {})
+        lang = LANGUAGE_CODES.get(r["language"].lower(), r["language"][:2].upper())
+        official = r.get("official")
+        spares, spares_by_print = {}, {}
+        for c in r.get("spares", ()):
+            number = normalize_number(c.get("localId"))
+            spares[number] = spares.get(number, 0) + c["spares"]
+            key = (number, c.get("finish") or FINISH_NORMAL)
+            spares_by_print[key] = spares_by_print.get(key, 0) + c["spares"]
+
+        def pocket(c, owned, shops, extra, variant=None):
+            number = normalize_number(c.get("localId"))
+            base, kind = _picture_base(r, c)
+            name_en = c.get("name_en")
+            d = {"n": c.get("localId") or number, "a": c.get("name") or ""}
+            if name_en and name_en != d["a"]:
+                d["e"] = name_en
+            if owned:
+                d["o"] = 1
+                if extra:
+                    d["x"] = extra
+            elif shops is not None:
+                d["r"] = shops
+            if c.get("id"):
+                d["d"] = c["id"]  # for its price (see card_prices)
+            past = bool(official and not (number.isdigit() and int(number) <= official))
+            if past:
+                d["s"] = 1
+            if variant:
+                d["v"] = variant
+            if is_holo(c, export_rarity.get(number) or c.get("rarity"), past, variant):
+                d["h"] = 1
+            if base:
+                d["i"] = base
+                if kind:
+                    d["k"] = kind
+            return d
+
+        meta = {"code": r["set_id"], "lang": lang, "series": r.get("series") or "Other",
+                "released": r.get("released") or "", "logo": set_logo(r)}
+        owned = r.get("owned_numbers") or set()
+        out.append({**meta, "key": f'{r["set_id"]}-{r["language"]}', "name": r["set_name"],
+                    "cards": [pocket(c, normalize_number(c.get("localId")) in owned,
+                                     _ordered_from(c, ordered),
+                                     spares.get(normalize_number(c.get("localId")), 0))
+                              for c in r["cards"]]})
+        if not r.get("variants"):
+            continue
+        main, exes, past = [], [], []
+        for c in r["cards"]:
+            number = normalize_number(c.get("localId"))
+            got = set(r["owned_finishes"].get(number, ()))
+            if None in got:  # owned, finish not given: counted as normal
+                got = (got - {None}) | {FINISH_NORMAL}
+            prints = r["variants"].get(c.get("id")) or [(FINISH_NORMAL, "Normal", None)]
+            if not got and number in owned:
+                got = {FINISH_NORMAL}
+            pockets = []
+            for key, name, _ in prints:
+                shops = ordered.get(card_key(c.get("id"), key))
+                pockets.append(pocket(c, key in got, shops, spares_by_print.get((number, key), 0),
+                                      None if key == FINISH_NORMAL else
+                                      name.replace(" Reverse Holo", " reverse")))
+            if official and not (number.isdigit() and int(number) <= official):
+                past += pockets
+            elif _is_ex(c):
+                exes += pockets
+            else:
+                main += pockets
+        if exes:
+            exes[0] = {**exes[0], "b": 1}  # the ex cards start a page of their own
+        out.append({**meta, "key": f'{r["set_id"]}-{r["language"]}-variants',
+                    "name": f'{r["set_name"]} (with variants)', "cards": main + exes + past})
+    return out
 
 
 HTML_STYLE = """
@@ -1406,8 +1581,8 @@ def main(argv=None):
         run_exporter(args.profile, args.export_csv, headful=args.headful)
         csv_path = args.export_csv
 
-    finishes, copies = {}, {}
-    owned = read_owned(csv_path, finishes, copies)
+    finishes, copies, rarities = {}, {}, {}
+    owned = read_owned(csv_path, finishes, copies, rarities)
     if args.sets:
         wanted = {s.lower() for s in args.sets}
         owned = {k: v for k, v in owned.items() if k[0].lower() in wanted}
@@ -1460,6 +1635,14 @@ def main(argv=None):
                read_ordered_shops(args.ordered),
                prices_for(os.path.dirname(os.path.abspath(args.out))))
     print(f"Wrote the set overview to {os.path.abspath(html_out)}")
+    binder_html = pages_path(os.path.dirname(os.path.abspath(args.out)), BINDER_HTML_NAME)
+    # Only the sets worth hunting the rest of (--min-complete), as in missing_cards.csv.
+    folder = os.path.dirname(os.path.abspath(args.out))
+    n = write_binder_cards_csv(results, os.path.join(folder, BINDER_CARDS_NAME))
+    print(f"Wrote {n} card(s) to {os.path.join(folder, BINDER_CARDS_NAME)} for their prices")
+    n = write_binder_html(binder_data(results, read_ordered_shops(args.ordered), rarities), binder_html,
+                          prices_for(folder, binder=True))
+    print(f"Wrote {n} binder(s) to {binder_html}")
     if args.json:
         ensure_parent(args.json)
         write_json(results, unmatched, args.json, below, args.min_complete)
