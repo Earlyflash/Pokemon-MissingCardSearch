@@ -541,7 +541,12 @@ second binder, **with variants**, a pocket per print: the main numbering's
 cards that aren't ex, each followed by its Energy and Ball reverse holos,
 then the main numbering's ex cards from the top of a new page, then the
 ARs and up in number order. Reverse holos aren't priced, as PulseAPI's
-price is the normal print's.
+price is the normal print's, but each shows PulseAPI's own picture of that
+print, with its Energy, ball or Team Rocket pattern. The overnight search
+notes where those are in `reverse_pictures.json`, and the next
+`missing_cards.py` run downloads any it hasn't got to `pages/card_pictures/`
+(about 40 MB), so each is fetched once, however often the pages are built or
+looked at. Delete one to have it fetched again.
 
 The prices come from `price_search.py`: `missing_cards.py` lists every card
 of the binder sets in `binder_cards.csv`, the overnight search prices them
@@ -556,7 +561,7 @@ up on TCGdex once a month), and puts them in the page.
 [Cloudflare Pages](https://pages.cloudflare.com) with a homepage linking
 them (`homepage.py`: a tile per page with its headline numbers, such as the
 cards missing and what they're worth at Pulse prices, and a fan of its most
-valuable cards' pictures), so you can read them from anywhere without exposing your own machine.
+valuable cards' pictures; for the binders, a fan of the newest sets' binders), so you can read them from anywhere without exposing your own machine.
 Cloudflare hosts the copies; nothing connects back to you.
 
 1. In the Cloudflare dashboard, create an API token (My Profile → API Tokens

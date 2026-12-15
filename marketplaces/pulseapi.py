@@ -52,7 +52,7 @@ import urllib.parse
 from collections import Counter
 from decimal import Decimal
 
-from marketplaces.base import MATCH_EXACT, MATCH_LIKELY, Marketplace, Offer
+from marketplaces.base import MATCH_EXACT, MATCH_LIKELY, Marketplace, Offer, finish_key
 
 SEARCH_URL = "https://q.pulseapi.dev/api/v1/cards/search?{query}"
 CARD_URL = "https://pulsetcg.io/card/{slug}"
@@ -104,6 +104,19 @@ LIVE_NOTES = ("UK market price:", "UK+US market price:")
 def is_plain_copy(hit):
     """An ungraded, near-mint product (no 7th condition slot in its id)."""
     return not hit.get("graded_by") and len(str(hit.get("product_id", "")).split("|")) == 6
+
+
+def reverse_pictures(by_number):
+    """{"4 ball": [picture URL, "Love Ball Reverse Holo"]}: PulseAPI's own
+    picture of each reverse holo print of a set (set_cards' cards), by card
+    number and finish_key, for the binder page."""
+    out = {}
+    for number, hits in by_number.items():
+        for h in hits:
+            material, url = h.get("material") or "", h.get("image_url") or ""
+            if "reverse" in material.lower() and url.startswith("https://"):
+                out.setdefault(f"{number} {finish_key(material)}", [url, material])
+    return out
 
 
 def money(value):
@@ -307,6 +320,8 @@ class PulseAPI(Marketplace):
                     f"in {cards[0].language}")
             return []
         by_number = self.set_cards(set_id, cards[0].language, first_page, ctx)
+        ctx.state.setdefault("reverse_pictures", {})[f"{cards[0].set_id}|{cards[0].language}"] = (
+            reverse_pictures(by_number))
         offers, absent, unpriced, reused, synced = [], [], [], [], set()
         for card in cards:
             hits = by_number.get(norm_number(card.local_id), [])

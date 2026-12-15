@@ -21,12 +21,16 @@ whatever CSVs are there when it writes the page, and price_search.py
 replaces just that block once it has fresh prices (see refresh_html), so
 the page doesn't have to be rebuilt from a RareCandy export to update them.
 """
+import concurrent.futures
 import csv
 import datetime
 import json
 import os
 import re
+import urllib.request
 from decimal import Decimal, InvalidOperation
+
+from data_dir import pages_path
 
 OFFERS_NAME = "offers.csv"
 GUIDE_NAME = "price_guide.csv"
@@ -35,6 +39,11 @@ BLOCK_ID = "card-prices"
 # price_search.py's PulseAPI and Cardmarket prices for every card the binder
 # page shows (missing_cards.py's binder_cards.csv), in price_guide.csv's format.
 BINDER_PRICES_NAME = "binder_prices.csv"
+# PulseAPI's picture of each reverse holo in those sets, which the binder page
+# shows: {"M2a|Japanese": {"4 ball": [URL, "Love Ball Reverse Holo"]}}.
+REVERSE_PICTURES_NAME = "reverse_pictures.json"
+# Our copies of them, in the pages folder; publish.sh uploads them too.
+PICTURES_FOLDER = "card_pictures"
 _BLOCK = re.compile(r'<script id="' + BLOCK_ID + r'" type="application/json">.*?</script>', re.S)
 _TREND = re.compile(r"\btrend ([A-Z]{3}) ([\d.]+)")
 
@@ -161,6 +170,81 @@ def read_spare_prices(path):
     when = _mtime(path) if cards else None
     return {"asof": f"{when:%d %b, %H:%M}" if when else None,
             "currency": col[len("Price ("):-1] if col else "GBP", "cards": cards}
+
+
+def read_reverse_pictures(folder):
+    """REVERSE_PICTURES_NAME from `folder`, or {} if it isn't there yet."""
+    try:
+        with open(os.path.join(folder, REVERSE_PICTURES_NAME), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_reverse_pictures(folder, found):
+    """Add `found` (sets' pictures, as above) to the file, keeping what it
+    has for sets that weren't read this time or came back with none."""
+    data = {**read_reverse_pictures(folder), **{k: v for k, v in found.items() if v}}
+    path = os.path.join(folder, REVERSE_PICTURES_NAME)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=0, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def cache_reverse_pictures(folder, wanted, fetch=None):
+    """read_reverse_pictures for the sets in `wanted` ("M2a|Japanese"), with
+    each URL swapped for our own copy's address from the pages folder. A
+    picture is downloaded the first time only: after that the copy is used
+    (delete it to have it fetched again). One that can't be downloaded is
+    left out, and tried again next time. `fetch` is for the tests."""
+    fetch = fetch or _fetch_picture
+    sets = {k: v for k, v in read_reverse_pictures(folder).items() if k in wanted}
+    todo = {}  # file name -> URL
+    for prints in sets.values():
+        for url, _ in prints.values():
+            name = url.split("?")[0].rsplit("/", 1)[-1]
+            if re.fullmatch(r"\w[\w.-]*\.webp", name):
+                todo[name] = url
+    target = pages_path(folder, PICTURES_FOLDER)
+    os.makedirs(target, exist_ok=True)
+    have = {n for n in todo if os.path.isfile(os.path.join(target, n))}
+    new = sorted(set(todo) - have)
+
+    def get(name):
+        try:
+            picture = fetch(todo[name])
+        except (OSError, ValueError):
+            return None
+        if picture[:4] != b"RIFF" or picture[8:12] != b"WEBP":
+            return None
+        path = os.path.join(target, name)
+        with open(f"{path}.tmp", "wb") as f:
+            f.write(picture)
+        os.replace(f"{path}.tmp", path)
+        return name
+
+    if new:
+        print(f"[pictures] Downloading {len(new)} reverse holo picture(s), kept for next time...")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            got = {n for n in pool.map(get, new) if n}
+        have |= got
+        if len(got) < len(new):
+            print(f"[pictures] {len(new) - len(got)} couldn't be downloaded; the normal print's "
+                  "picture is used, and they'll be tried again next run.")
+    out = {}
+    for key, prints in sets.items():
+        for print_key, (url, material) in prints.items():
+            name = url.split("?")[0].rsplit("/", 1)[-1]
+            if name in have:
+                out.setdefault(key, {})[print_key] = [f"{PICTURES_FOLDER}/{name}", material]
+    return out
+
+
+def _fetch_picture(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(request, timeout=30) as r:
+        return r.read()
 
 
 def prices_for(folder, binder=False):

@@ -35,6 +35,35 @@ class ReadCardPricesTests(unittest.TestCase):
             write_rows(g, guide)
             return card_prices.read_card_prices(o, g, names={"nmd": "NMD"})
 
+    def test_reverse_pictures_are_downloaded_once(self):
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            if "bad" in url:
+                raise OSError("down")
+            return b"RIFF0000WEBP"
+        with tempfile.TemporaryDirectory() as d:
+            card_prices.save_reverse_pictures(d, {
+                "M2a|Japanese": {"4 ball": ["https://p/a.webp?v=1", "Love Ball Reverse Holo"],
+                                 "5 ball": ["https://p/bad.webp", "Love Ball Reverse Holo"]},
+                "Other|Japanese": {"1 ball": ["https://p/other.webp", "m"]}})
+            for _ in range(2):
+                got = card_prices.cache_reverse_pictures(d, {"M2a|Japanese"}, fetch)
+                self.assertEqual(got, {"M2a|Japanese": {
+                    "4 ball": ["card_pictures/a.webp", "Love Ball Reverse Holo"]}})
+            self.assertTrue(os.path.isfile(os.path.join(d, "pages", "card_pictures", "a.webp")))
+        # Only the failed one is asked for again, and never a set not shown.
+        self.assertEqual(asked, ["https://p/a.webp?v=1", "https://p/bad.webp", "https://p/bad.webp"])
+
+    def test_reverse_pictures_keep_sets_not_read_this_time(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(card_prices.read_reverse_pictures(d), {})
+            card_prices.save_reverse_pictures(d, {"A": {"1 ball": ["u", "m"]}, "B": {"1 ball": ["u", "m"]}})
+            card_prices.save_reverse_pictures(d, {"A": {}, "B": {"2 ball": ["v", "m"]}})
+            self.assertEqual(card_prices.read_reverse_pictures(d),
+                             {"A": {"1 ball": ["u", "m"]}, "B": {"2 ball": ["v", "m"]}})
+
     def test_pulse_cardmarket_trend_and_lowest_listing(self):
         p = self.prices(
             offers=[row("M2a-236", "nmd", "29.49", url="n1", Condition="NM"),

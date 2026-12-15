@@ -3,7 +3,7 @@
 Homepage (index.html)
 ---------------------
 The front page publish.sh uploads with the other pages: a big tile for each
-of them (Missing cards, Prices, Spares) with its headline numbers and a fan
+of them (Missing cards, Prices, Binders, Spares) with its headline numbers and a fan
 of card pictures, read from the files the nightly run leaves in
 ~/PokemonData (or $POKEMON_DATA_DIR):
 
@@ -12,23 +12,28 @@ of card pictures, read from the files the nightly run leaves in
     taken from missing_cards.html.
   * Prices: offers.csv, the shop listings price_search.py found, and the
     most valuable of those cards' pictures.
+  * Binders: the sets in binder.html and how many of their cards are owned,
+    worth Pulse's price from binder_prices.csv; instead of cards, the fan is
+    the newest three sets' binders, closed, as binder.html draws them.
   * Spares: spares.csv and spare_prices.csv, as spares.html counts them
     (bulk left out of the worth), and the most valuable spares' pictures.
 
 A page that isn't there is left off, and any number that can't be worked
 out is just not shown.
 
-  python homepage.py --out index.html missing_cards.html price_table.html spares.html
+  python homepage.py --out index.html missing_cards.html price_table.html binder.html spares.html
 """
 import argparse
 import csv
 import datetime
 import html
+import json
 import os
 import re
 from decimal import Decimal, InvalidOperation
 
-from card_prices import GUIDE_NAME, OFFERS_NAME, SPARE_PRICES_NAME, read_spare_prices
+from binder_page import PAGE_NAME as BINDER_PAGE, PICTURE_SUFFIXES
+from card_prices import BINDER_PRICES_NAME, GUIDE_NAME, OFFERS_NAME, SPARE_PRICES_NAME, read_spare_prices
 from data_dir import DATA_DIR, ensure_parent, pages_path
 from spares_page import SPARES_NAME, read_spares, spare_rows
 
@@ -44,8 +49,12 @@ PAGES = {
     "spares.html": ("Trading", "Spares", "Cards you own more than once, priced to trade or sell.",
                     "#1a7fd4"),
 }
+# Missing cards the picture sites only have a card back for (M6a's red, green
+# and blue Mews): still counted, but not in the tiles' pictures.
+NO_PICTURE = {"M6a-R", "M6a-G", "M6a-B"}
 _PIC = re.compile(r'<li class="card[^"]*" data-id="([^"]+)"><a class="pic" href="[^"]*"[^>]*>'
                   r'<img data-src="([^"]+)"')
+_BINDERS = re.compile(r'<script type="application/json" id="binder-data">(.*?)</script>', re.S)
 
 
 def _rows(path):
@@ -63,19 +72,48 @@ def _money(text):
         return None
 
 
-def _pulse(folder):
-    """{card id: Pulse price} from price_guide.csv."""
-    return {r["TCGdex Card ID"]: p for r in _rows(os.path.join(folder, GUIDE_NAME))
-            if r.get("Marketplace") == "pulseapi" and (p := _money(r.get("Price (GBP)")))}
+def _pulse(folder, name=GUIDE_NAME):
+    """{card id: Pulse price} from price_guide.csv, or `name` in its format:
+    the lowest where a card has several, as the pages show."""
+    out = {}
+    for r in _rows(os.path.join(folder, name)):
+        price = _money(r.get("Price (GBP)"))
+        if r.get("Marketplace") == "pulseapi" and price:
+            card = r["TCGdex Card ID"]
+            out[card] = min(price, out.get(card, price))
+    return out
 
 
 def _pictures(folder):
     """{card id: picture URL} from the set overview."""
     try:
         with open(pages_path(folder, "missing_cards.html"), encoding="utf-8") as f:
-            return dict(_PIC.findall(f.read()))
+            return {i: url for i, url in _PIC.findall(f.read()) if i not in NO_PICTURE}
     except FileNotFoundError:
         return {}
+
+
+def _binder_sets(folder):
+    """The sets in the binder page (missing_cards.binder_data's list), less
+    the "with variants" binders, which hold the same cards again."""
+    try:
+        with open(pages_path(folder, BINDER_PAGE), encoding="utf-8") as f:
+            found = _BINDERS.search(f.read())
+    except FileNotFoundError:
+        return []
+    sets = json.loads(found.group(1))["sets"] if found else []
+    return [s for s in sets if not s["key"].endswith("-variants")]
+
+
+def _cover(s):
+    """(picture URL or None, logo URL or None, name) for a set's closed
+    binder, picked as binder.html's cover() does: the next-to-last numbered
+    card with a picture, usually the set's special art rare."""
+    pictured = [c for c in s["cards"] if c.get("i")]
+    pictured = [c for c in pictured if re.fullmatch("[0-9]+", c["n"])] or pictured
+    top = pictured[max(0, len(pictured) - 2)] if pictured else None
+    art = top["i"] + PICTURE_SUFFIXES[top.get("k", 0)][0] if top else None
+    return art, s.get("logo"), s["name"]
 
 
 def _top(ids, value, pictures, n=3):
@@ -86,7 +124,8 @@ def _top(ids, value, pictures, n=3):
 
 def gather(folder):
     """{page: (big number, its label, smaller line, [picture URLs])} for
-    the pages whose files are there."""
+    the pages whose files are there. The binder page has _cover's tuples in
+    place of picture URLs."""
     pulse, pictures = _pulse(folder), _pictures(folder)
     out = {}
     missing = _rows(os.path.join(folder, MISSING_NAME))
@@ -103,6 +142,19 @@ def gather(folder):
         out["price_table.html"] = (len(ids), "missing cards in stock",
                                    f"{len(offers)} listing(s) from {len(shops)} shop(s)",
                                    _top(ids, pulse, pictures))
+    binders = _binder_sets(folder)
+    if binders:
+        cards = [c for s in binders for c in s["cards"]]
+        owned = [c for c in cards if c.get("o")]
+        price = _pulse(folder, BINDER_PRICES_NAME)
+        worth = sum(price.get(c.get("d"), 0) for c in owned)
+        newest = sorted(binders, key=lambda s: s["released"] or "", reverse=True)[:3]
+        covers = [_cover(s) for s in newest]
+        covers[:2] = covers[:2][::-1]  # the newest in the middle, on top
+        out[BINDER_PAGE] = (len(owned), "cards in binders",
+                            f"of {len(cards):,} in {len(binders)} set(s)"
+                            + (f" · worth £{worth:,.0f} at Pulse prices" if worth else ""),
+                            covers)
     spares = read_spares(os.path.join(folder, SPARES_NAME))
     if spares:
         rows = spare_rows(spares, read_spare_prices(os.path.join(folder, SPARE_PRICES_NAME))
@@ -163,23 +215,34 @@ a.tile:hover h2::after { transform: translateX(5px); }
 .big span { font-weight: 600; }
 .line { color: var(--muted); font-size: 14px; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .fan { position: relative; height: 200px; }
-.fan img { position: absolute; top: 8px; left: 50%; width: 128px; aspect-ratio: 63 / 88; object-fit: cover;
+.fan > * { position: absolute; top: 8px; left: 50%; width: 128px; aspect-ratio: 63 / 88; object-fit: cover;
            border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); background: var(--line);
            transform-origin: 50% 110%; transition: transform .25s ease; }
-.fan img:nth-child(1) { transform: translateX(-50%) rotate(-14deg) translateX(-42px); }
-.fan img:nth-child(2) { transform: translateX(-50%) rotate(0deg); z-index: 2; }
-.fan img:nth-child(3) { transform: translateX(-50%) rotate(14deg) translateX(42px); }
-a.tile:hover .fan img:nth-child(1) { transform: translateX(-50%) rotate(-19deg) translateX(-56px); }
-a.tile:hover .fan img:nth-child(2) { transform: translateX(-50%) translateY(-6px); }
-a.tile:hover .fan img:nth-child(3) { transform: translateX(-50%) rotate(19deg) translateX(56px); }
+.fan > :nth-child(1) { transform: translateX(-50%) rotate(-14deg) translateX(-42px); }
+.fan > :nth-child(2) { transform: translateX(-50%) rotate(0deg); z-index: 2; }
+.fan > :nth-child(3) { transform: translateX(-50%) rotate(14deg) translateX(42px); }
+a.tile:hover .fan > :nth-child(1) { transform: translateX(-50%) rotate(-19deg) translateX(-56px); }
+a.tile:hover .fan > :nth-child(2) { transform: translateX(-50%) translateY(-6px); }
+a.tile:hover .fan > :nth-child(3) { transform: translateX(-50%) rotate(19deg) translateX(56px); }
 .fan img.broken { visibility: hidden; }
+/* A closed binder, as binder.html draws one: spine, the set's card and its logo. */
+.fan .cover { border-radius: 3px 9px 9px 3px; overflow: hidden; background: #2d3038; color: #fff;
+              padding: 9px 8px 0 13px; text-align: center; font-size: 13px; font-weight: 700; line-height: 1.2; }
+.cover .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover::before { content: ""; position: absolute; inset: 0; z-index: 1;
+                 background: linear-gradient(180deg, rgba(10, 10, 14, .6), rgba(10, 10, 14, 0) 45%); }
+.cover::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 9px; z-index: 2;
+                background: linear-gradient(90deg, #1f2127, #4a4e59 60%, #1f2127); }
+.cover .name { position: relative; z-index: 3; text-shadow: 0 1px 4px rgba(0, 0, 0, .7); }
+.cover .logo { display: block; width: 100%; max-height: 46px; object-fit: contain;
+               filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6)); }
 footer { margin-top: 30px; color: var(--muted); font-size: 13px; text-align: center; }
 @media (max-width: 720px) {
   main { padding-top: 32px; }
   h1 { font-size: 30px; }
   a.tile { grid-template-columns: 1fr; padding: 24px; min-height: 0; }
   .fan { height: 170px; order: -1; }
-  .fan img { width: 108px; }
+  .fan > * { width: 108px; }
   .big b { font-size: 38px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -195,6 +258,16 @@ BALL = ('<svg class="ball" viewBox="0 0 100 100" aria-hidden="true">'
         '<circle cx="50" cy="50" r="6" fill="#fff" stroke="#1c1c1e" stroke-width="3"/></svg>')
 
 
+def _cover_html(art, logo, name):
+    """A closed binder for the fan; the set's name stands in for a logo
+    that isn't there or doesn't load."""
+    e = html.escape
+    picture = f'<img class="art" src="{e(art)}" alt="" onerror="this.remove()">' if art else ""
+    title = (f'<img class="logo" src="{e(logo)}" alt="{e(name)}" onerror="this.replaceWith(this.alt)">'
+             if logo else e(name))
+    return f'<div class="cover">{picture}<div class="name">{title}</div></div>'
+
+
 def write_homepage(pages, path, folder=DATA_DIR):
     """Write the homepage linking `pages` (file names, in order), with each
     one's numbers from the files in `folder`."""
@@ -206,8 +279,9 @@ def write_homepage(pages, path, folder=DATA_DIR):
         big, label, line, pics = stats.get(page, (None, "", "", []))
         numbers = (f'<div class="big"><b>{big:,}</b><span>{e(label)}</span></div>'
                    f'<div class="line">{e(line)}</div>' if big is not None else "")
-        fan = "".join(f'<img src="{e(u)}" alt="" '
-                      "onerror=\"this.className='broken'\">" for u in pics)
+        fan = "".join(_cover_html(*p) if isinstance(p, tuple) else
+                      f'<img src="{e(p)}" alt="" '
+                      "onerror=\"this.className='broken'\">" for p in pics)
         tiles.append(
             f'<a class="tile" href="{e(page)}" style="--c: {colour}">'
             f'<div class="text"><span class="label">{e(kind)}</span><h2>{e(title)}</h2>'

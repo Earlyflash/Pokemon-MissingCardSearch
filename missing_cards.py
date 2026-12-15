@@ -60,10 +60,10 @@ from binder_cover import TCGDEX_BASE, TCGDEX_LANGS  # noqa: E402
 from marketplaces.base import FINISH_NORMAL, FINISHES, SearchContext, finish_key  # noqa: E402
 from marketplaces.cardmarket import (PLUGIN as CARDMARKET, PRODUCTS_URL,  # noqa: E402
                                      card_variants, product_id)
-from card_prices import SPARE_PRICES_NAME, prices_block, prices_for, read_spare_prices  # noqa: E402
+from card_prices import SPARE_PRICES_NAME, prices_block, prices_for, cache_reverse_pictures, read_spare_prices  # noqa: E402
 from rarity import BADGE_CSS, rarity_badge  # noqa: E402
 from spares_page import LANGUAGE_CODES, write_spares_html  # noqa: E402
-from binder_page import PAGE_NAME as BINDER_HTML_NAME, PICTURE_SUFFIXES, write_binder_html  # noqa: E402
+from binder_page import PAGE_NAME as BINDER_HTML_NAME, PICTURE_SUFFIXES, WHOLE_PICTURE, write_binder_html  # noqa: E402
 import site_nav  # noqa: E402
 from ordered import card_key, default_arrived_path, prune_arrived, read_ordered_shops  # noqa: E402
 
@@ -913,7 +913,7 @@ def _picture_base(r, c):
     if not small:
         return None, 0
     for i, (suffix, _) in enumerate(PICTURE_SUFFIXES):
-        if small.endswith(suffix):
+        if suffix and small.endswith(suffix):
             return small[: -len(suffix)], i
     return None, 0
 
@@ -940,7 +940,7 @@ def is_holo(c, rarity, past_printed, variant=None):
     return _is_ex(c)
 
 
-def binder_data(results, ordered=None, rarities=None):
+def binder_data(results, ordered=None, rarities=None, reverse_pictures=None):
     """Every set in `results` for binder_page.write_binder_html: a dict per
     binder with key (for the page's address), name, code, lang, series,
     released and cards, a dict per pocket in binder order. A card's keys are
@@ -953,12 +953,17 @@ def binder_data(results, ordered=None, rarities=None):
     and k (picture base URL and suffix pair, see _picture_base), b
     (1 if it starts a new page, the pockets before it left empty).
 
+    A reverse holo gets PulseAPI's own picture of that print, and its name
+    for the pattern, from `reverse_pictures` (card_prices.cache_reverse_pictures)
+    where it's there; otherwise the normal print's picture.
+
     Each set is in number order. A set whose export says each copy's
     finish (MEGA Dream ex) gets a second binder too, "with variants", laid
     out as that binder is: the main numbering's cards that aren't ex, each
     followed by its reverse holos, then the main numbering's ex cards from
     the top of a new page, then everything numbered past it (ARs and up)."""
     ordered, rarities = ordered or {}, rarities or {}
+    reverse_pictures = reverse_pictures or {}
     out = []
     for r in results:
         if not r.get("cards"):
@@ -973,9 +978,9 @@ def binder_data(results, ordered=None, rarities=None):
             key = (number, c.get("finish") or FINISH_NORMAL)
             spares_by_print[key] = spares_by_print.get(key, 0) + c["spares"]
 
-        def pocket(c, owned, shops, extra, variant=None):
+        def pocket(c, owned, shops, extra, variant=None, picture=None):
             number = normalize_number(c.get("localId"))
-            base, kind = _picture_base(r, c)
+            base, kind = picture or _picture_base(r, c)
             name_en = c.get("name_en")
             d = {"n": c.get("localId") or number, "a": c.get("name") or ""}
             if name_en and name_en != d["a"]:
@@ -1011,6 +1016,7 @@ def binder_data(results, ordered=None, rarities=None):
                               for c in r["cards"]]})
         if not r.get("variants"):
             continue
+        photos = reverse_pictures.get(f'{r["set_id"]}|{r["language"]}', {})
         main, exes, past = [], [], []
         for c in r["cards"]:
             number = normalize_number(c.get("localId"))
@@ -1023,9 +1029,14 @@ def binder_data(results, ordered=None, rarities=None):
             pockets = []
             for key, name, _ in prints:
                 shops = ordered.get(card_key(c.get("id"), key))
+                picture = None
+                if key != FINISH_NORMAL and f"{number} {key}" in photos:
+                    url, name = photos[f"{number} {key}"]
+                    name = re.sub("^Rocket", "Team Rocket", name)
+                    picture = url, WHOLE_PICTURE
                 pockets.append(pocket(c, key in got, shops, spares_by_print.get((number, key), 0),
                                       None if key == FINISH_NORMAL else
-                                      name.replace(" Reverse Holo", " reverse")))
+                                      name.replace(" Reverse Holo", " reverse"), picture))
             if official and not (number.isdigit() and int(number) <= official):
                 past += pockets
             elif _is_ex(c):
@@ -1640,7 +1651,9 @@ def main(argv=None):
     folder = os.path.dirname(os.path.abspath(args.out))
     n = write_binder_cards_csv(results, os.path.join(folder, BINDER_CARDS_NAME))
     print(f"Wrote {n} card(s) to {os.path.join(folder, BINDER_CARDS_NAME)} for their prices")
-    n = write_binder_html(binder_data(results, read_ordered_shops(args.ordered), rarities), binder_html,
+    variant_sets = {f'{r["set_id"]}|{r["language"]}' for r in results if r.get("variants")}
+    n = write_binder_html(binder_data(results, read_ordered_shops(args.ordered), rarities,
+                                      cache_reverse_pictures(folder, variant_sets)), binder_html,
                           prices_for(folder, binder=True))
     print(f"Wrote {n} binder(s) to {binder_html}")
     if args.json:

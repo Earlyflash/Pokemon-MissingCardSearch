@@ -39,6 +39,10 @@ for page in missing_cards.html price_table.html binder.html spares.html; do
         echo "publish.sh: no $DATA_DIR/pages/$page, skipping it" >&2
     fi
 done
+# Our copies of the reverse holos' pictures, which binder.html shows.
+if [ -d "$DATA_DIR/pages/card_pictures" ]; then
+    mkdir "$SITE/card_pictures" && cp "$DATA_DIR/pages/card_pictures/"*.webp "$SITE/card_pictures/"
+fi
 [ -n "$found" ] || { echo "publish.sh: nothing to publish" >&2; exit 1; }
 
 # Fixed files from site/: the UCP agent profile that Shopify shops' catalog

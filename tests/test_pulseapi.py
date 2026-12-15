@@ -52,6 +52,17 @@ def card(card_id, name="", lang="en", set_name="151", name_en=None):
                        {"en": "English", "ja": "Japanese"}[lang], lang, name_en=name_en)
 
 
+class ReversePictureTests(unittest.TestCase):
+    def test_each_reverse_print_by_number_and_finish(self):
+        def pic(material, url):
+            return {**hit("m2a_jp", "004/193", "Wurmple", 1, material=material), "image_url": url}
+        self.assertEqual(pulseapi.reverse_pictures({"4": [
+            pic(None, "https://p/n"), pic("Energy Reverse Holo", "https://p/e"),
+            pic("Love Ball Reverse Holo", "https://p/l")], "5": [pic("Energy Reverse Holo", None)]}),
+            {"4 energy": ["https://p/e", "Energy Reverse Holo"],
+             "4 ball": ["https://p/l", "Love Ball Reverse Holo"]})
+
+
 class FakeContext(SearchContext):
     """Answers PulseAPI searches from lists of cards, `page_size` a page."""
 

@@ -34,7 +34,9 @@ import site_nav
 PAGE_NAME = "binder.html"
 # How a card's picture base URL ends for each source: (small, large).
 # Card dicts in binder_data give the base and an index into this.
-PICTURE_SUFFIXES = (("/low.webp", "/high.webp"), ("/medium", "/large"))
+# The last is for a picture that comes in one size, its whole URL given.
+PICTURE_SUFFIXES = (("/low.webp", "/high.webp"), ("/medium", "/large"), ("", ""))
+WHOLE_PICTURE = 2
 
 STYLE = """
 :root {
@@ -166,6 +168,10 @@ main { max-width: """ + site_nav.WIDTH + """; margin: 0 auto; padding: 0 16px 48
   50% { opacity: .38; }
   100% { background-position: 6px 4px, -5px 7px, 4px -6px, 100% 50%; opacity: .28; }
 }
+/* A reverse holo is foil everywhere but the artwork, so its sheen goes round it. */
+.cell.reverse::before, dialog#card .big.reverse::before {
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+                     6% 9%, 94% 9%, 94% 47%, 6% 47%, 6% 9%); }
 .cell .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 5px; font-size: 11px;
                line-height: 1.25; color: var(--muted); text-align: center; }
 .cell .label b { display: block; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -417,7 +423,7 @@ SCRIPT = r"""
     const what = c.v ? ` [${c.v}]` : '';
     const state = c.o ? (c.x ? `owned, ${c.x + 1} copies` : 'owned') : (c.r ? 'missing, on order' : 'missing');
     el.className = 'cell' + (c.o ? ' owned' : ' missing') + (!c.o && c.r ? ' ordered' : '') +
-                   (c.o && c.h ? ' holo' : '');
+                   (c.o && c.h ? ' holo' : '') + (c.v ? ' reverse' : '');
     // Each holo shimmers out of step with the others.
     if (c.o && c.h) el.style.setProperty('--shine', (-Math.random() * 7).toFixed(2) + 's');
     el.title = `#${c.n} ${name}${what}: ${state}` + (!c.o && c.r && c.r.length ? ` from ${c.r.join(', ')}` : '');
@@ -756,7 +762,7 @@ SCRIPT = r"""
     shown = c;
     const [small, large] = pictures(c);
     const pic = dialog.querySelector('.big');
-    pic.className = 'big' + (c.o && c.h ? ' holo' : '') + (c.o ? '' : ' missing');
+    pic.className = 'big' + (c.o && c.h ? ' holo' : '') + (c.v ? ' reverse' : '') + (c.o ? '' : ' missing');
     const img = pic.querySelector('img');
     img.onerror = () => { img.hidden = true; };
     img.hidden = !large;

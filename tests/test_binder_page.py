@@ -79,6 +79,18 @@ class BinderDataTests(unittest.TestCase):
         self.assertEqual([c["n"] for c in variants["cards"] if c.get("b")], ["003"])
         self.assertNotIn("b", plain["cards"][1])
 
+    def test_reverse_holos_use_their_own_pictures(self):
+        r = result(variants={"M2a-001": VARIANTS}, owned_finishes={"1": {"normal", "energy"}})
+        _, variants = missing_cards.binder_data([r], reverse_pictures={"M2a|Japanese": {
+            "1 energy": ["https://p/e.webp?v=1", "Energy Reverse Holo"],
+            "1 ball": ["https://p/r.webp?v=1", "Rocket Reverse Holo"]}})
+        normal, energy, ball = variants["cards"][:3]
+        self.assertEqual((normal["i"], normal["k"]), (f"{missing_cards.SCRYDEX_IMAGES}/m2a_ja-1", 1))
+        self.assertEqual((energy["i"], energy["k"]), ("https://p/e.webp?v=1", 2))
+        self.assertEqual(binder_page.PICTURE_SUFFIXES[2], ("", ""))
+        # PulseAPI's name for the pattern wins over TCGdex's.
+        self.assertEqual((ball["v"], ball["i"]), ("Team Rocket reverse", "https://p/r.webp?v=1"))
+
     def test_variant_on_order_is_that_print_only(self):
         r = result(variants={"M2a-004": VARIANTS}, owned_finishes={"4": set()})
         _, variants = missing_cards.binder_data([r], {"m2a-004 energy": ["Cardmarket"]})

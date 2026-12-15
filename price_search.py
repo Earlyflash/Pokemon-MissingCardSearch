@@ -35,7 +35,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import marketplaces
 from marketplaces.base import (FINISH_NORMAL, MATCH_LEVELS, MATCH_UNCERTAIN, MissingCard, Offer,
                                SearchContext, finish_key)
-from card_prices import BINDER_PRICES_NAME, SPARE_PRICES_NAME, read_card_prices, refresh_html
+from card_prices import BINDER_PRICES_NAME, SPARE_PRICES_NAME, read_card_prices, refresh_html, save_reverse_pictures
 import site_nav
 import spares_page
 import binder_page
@@ -448,6 +448,12 @@ def price_binder(plugins, make_ctx, currency, args):
     rates = exchange_rates({o.currency.upper() for _, o in found}, currency)
     ranked = rank_offers(groups, found, rates, args.include_uncertain)
     ensure_parent(prices_out)
+    # PulseAPI's pictures of the reverse holos, for missing_cards.py's next page.
+    pictures = {}
+    for plugin in guides:
+        pictures.update(make_ctx(plugin).state.get("reverse_pictures", {}))
+    if any(pictures.values()):
+        save_reverse_pictures(os.path.dirname(os.path.abspath(prices_out)), pictures)
     rows = write_csv(groups, ranked, currency, prices_out)
     failed = f" ({failures} set(s) failed)" if failures else ""
     print(f"Wrote {rows} binder price(s){failed} to {os.path.abspath(prices_out)}")
