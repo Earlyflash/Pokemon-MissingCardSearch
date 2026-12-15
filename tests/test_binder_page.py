@@ -137,6 +137,26 @@ class WriteBinderHtmlTests(unittest.TestCase):
         block = re.search(r'<script id="card-prices" type="application/json">(.*?)</script>', page, re.S)
         self.assertEqual(json.loads(block.group(1))["cards"]["M2a-004"]["pulse"][0], "2.00")
 
+    def test_binder_prices_have_pulse_and_cardmarket(self):
+        import card_prices
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "binder_prices.csv")
+            with open(path, "w", encoding="utf-8-sig", newline="") as f:
+                f.write("Set Name,TCGdex Set,Language,Card Number,Card Name,TCGdex Card ID,Marketplace,"
+                        "Price (GBP),Listed Price,Listed Currency,Condition,Grade,Seller,Quantity,Match,"
+                        "Listing Title,URL\n"
+                        "MEGA Dream ex,M2a,Japanese,001,x,M2a-001,pulseapi,1.25,1.25,GBP,,,,,exact,"
+                        "UK market price,https://pulse\n"
+                        "MEGA Dream ex,M2a,Japanese,001,x,M2a-001,cardmarket,0.85,1.00,EUR,,,,,exact,"
+                        "low EUR 1.00 · trend EUR 2.00,https://cm\n")
+            prices = card_prices.read_card_prices(os.path.join(d, "none.csv"), os.path.join(d, "none.csv"),
+                                                  names={}, binder_path=path)
+        got = prices["cards"]["M2a-001"]
+        self.assertEqual(got["pulse"][:2], ["1.25", "https://pulse"])
+        # Cardmarket's trend, in the price's currency.
+        self.assertEqual(got["cm"][:2], ["1.70", "https://cm"])
+        self.assertIsNotNone(prices["asof"])
+
     def test_no_sets(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "binder.html")

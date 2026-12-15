@@ -253,6 +253,65 @@ main { max-width: """ + site_nav.WIDTH + """; margin: 0 auto; padding: 0 16px 48
 .page.inside .small { font-size: 11px; color: #8d8e97; margin-top: 8px; }
 .small .page.inside .facts, .book.single .page.inside .facts { font-size: 13px; gap: 5px 12px; }
 
+/* The card's window. */
+.cell:not(.empty) { cursor: pointer; }
+.cell:focus-visible { outline: 3px solid #1a7fd4; outline-offset: 1px; }
+dialog#card { border: 0; padding: 0; border-radius: 18px; background: var(--panel); color: var(--text);
+              box-shadow: 0 24px 60px rgba(0, 0, 0, .45); max-width: calc(100vw - 24px);
+              width: 900px; max-height: calc(100vh - 24px); overflow: auto; }
+dialog#card::backdrop { background: rgba(10, 10, 14, .6); backdrop-filter: blur(3px); }
+dialog#card .box { position: relative; display: flex; gap: 24px; padding: 24px; }
+dialog#card .close { position: absolute; top: 10px; right: 12px; width: 36px; height: 36px; border-radius: 50%;
+                     border: 0; background: transparent; color: var(--muted); font-size: 26px; line-height: 1; cursor: pointer; }
+dialog#card .close:hover { background: var(--bg); color: var(--text); }
+/* As big as fits the window's height, up to 420px across. */
+dialog#card .big { position: relative; flex: none; width: min(420px, calc((100vh - 72px) * 63 / 88));
+                   aspect-ratio: 63 / 88; border-radius: 14px;
+                   overflow: hidden; background: var(--bg); box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
+dialog#card .big img { width: 100%; height: 100%; object-fit: cover; display: block; }
+dialog#card .big.missing img { filter: grayscale(1); opacity: .45; }
+dialog#card .big.holo::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 40%, rgba(255, 255, 255, .95) 0 .6px, transparent 2px),
+    radial-gradient(circle at 70% 20%, rgba(255, 255, 255, .85) 0 .6px, transparent 1.8px),
+    linear-gradient(115deg, transparent 25%, rgba(255, 70, 200, .5) 38%, rgba(80, 230, 255, .5) 50%,
+                    rgba(255, 240, 90, .5) 62%, transparent 75%);
+  background-size: 37px 43px, 47px 53px, 300% 300%; mix-blend-mode: color-dodge; opacity: .3;
+  animation: holo-big 7s ease-in-out infinite alternate; }
+@keyframes holo-big {
+  0% { background-position: 0 0, 0 0, 0% 50%; opacity: .26; }
+  50% { opacity: .38; }
+  100% { background-position: 6px 4px, -5px 7px, 100% 50%; opacity: .28; }
+}
+dialog#card .about { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+dialog#card h2 { margin: 0; padding-right: 36px; font-size: 24px; letter-spacing: -0.01em; line-height: 1.2; }
+dialog#card .alt { margin: 0; color: var(--muted); font-size: 15px; }
+dialog#card .alt:empty { display: none; }
+dialog#card .where { margin: 0; color: var(--muted); font-size: 14px; }
+dialog#card .status { align-self: flex-start; margin: 8px 0 6px; padding: 4px 12px; border-radius: 999px;
+                      font-weight: 700; font-size: 14px; }
+dialog#card .status.own { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+dialog#card .status.miss { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+dialog#card .status.ord { background: color-mix(in srgb, var(--ord) 18%, transparent); color: var(--ord); }
+dialog#card .prices { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px;
+                      overflow: hidden; }
+dialog#card .prices a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; color: inherit;
+                        text-decoration: none; border-top: 1px solid var(--line); }
+dialog#card .prices a:first-child { border-top: 0; }
+dialog#card .prices a:hover { background: var(--bg); }
+dialog#card .prices a span { color: var(--muted); }
+dialog#card .prices a b { font-variant-numeric: tabular-nums; }
+dialog#card .prices .none { margin: 0; padding: 10px 14px; color: var(--muted); font-size: 14px; }
+dialog#card .full { margin-top: 6px; font-size: 14px; color: #1a7fd4; }
+dialog#card .step { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; }
+dialog#card .step button { flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--line);
+                           background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+dialog#card .step button:disabled { opacity: .35; cursor: default; }
+@media (max-width: 640px) {
+  dialog#card .box { flex-direction: column; align-items: center; padding: 18px; gap: 14px; }
+  dialog#card .big { width: min(340px, 82vw); }
+  dialog#card .about { width: 100%; }
+}
 .below { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px;
          margin: 26px 0 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .note { color: var(--muted); font-size: 13px; margin: 18px 0 0; max-width: 760px; }
@@ -269,7 +328,9 @@ main { max-width: """ + site_nav.WIDTH + """; margin: 0 auto; padding: 0 16px 48
                scrollbar-width: none; }
   .sets .tile { flex: none; width: 112px; }
 }
-@media (prefers-reduced-motion: reduce) { .flap { transition: none; } .cell.found, .cell.holo::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .flap { transition: none; } .cell.found, .cell.holo::before, dialog#card .big.holo::before { animation: none; }
+}
 """
 
 SCRIPT = r"""
@@ -346,9 +407,12 @@ SCRIPT = r"""
       el.setAttribute('aria-hidden', 'true');
       return el;
     }
-    const [small, large] = pictures(c);
-    const el = document.createElement(large ? 'a' : 'div');
-    if (large) { el.href = large; el.target = '_blank'; el.rel = 'noopener'; }
+    const [small] = pictures(c);
+    // Clicked (or Enter), it opens the card's window: see openCard.
+    const el = document.createElement('div');
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.card = c;
     const name = c.e && c.e !== c.a ? `${c.e} (${c.a})` : c.a;
     const what = c.v ? ` [${c.v}]` : '';
     const state = c.o ? (c.x ? `owned, ${c.x + 1} copies` : 'owned') : (c.r ? 'missing, on order' : 'missing');
@@ -682,6 +746,77 @@ SCRIPT = r"""
   }
 
 
+  // A card's window: its big picture, names, where it is, whether it's
+  // owned, missing or on order, and its prices.
+  const dialog = $('card');
+  let shown = null;
+  const STATUS_LANG = {JP: 'Japanese', EN: 'English', CN: 'Chinese', KR: 'Korean'};
+
+  function openCard(c) {
+    shown = c;
+    const [small, large] = pictures(c);
+    const pic = dialog.querySelector('.big');
+    pic.className = 'big' + (c.o && c.h ? ' holo' : '') + (c.o ? '' : ' missing');
+    const img = pic.querySelector('img');
+    img.onerror = () => { img.hidden = true; };
+    img.hidden = !large;
+    if (large) { img.src = small; const full = new Image(); full.onload = () => { if (shown === c) img.src = large; }; full.src = large; }
+    dialog.querySelector('.full').hidden = !large;
+    if (large) dialog.querySelector('.full').href = large;
+    const en = c.e && c.e !== c.a ? c.e : null;
+    dialog.querySelector('h2').textContent = en || c.a;
+    dialog.querySelector('.alt').textContent = en ? c.a : '';
+    dialog.querySelector('.where').textContent = [`#${c.n}`, c.v, `${set.name.replace(' (with variants)', '')} (${set.code})`,
+                                                  STATUS_LANG[set.lang] || set.lang].filter(Boolean).join(' · ');
+    const status = dialog.querySelector('.status');
+    status.className = 'status ' + (c.o ? 'own' : c.r ? 'ord' : 'miss');
+    status.textContent = c.o ? (c.x ? `Owned · ${c.x + 1} copies (${c.x} spare)` : 'Owned')
+      : c.r ? 'On order' + (c.r.length ? ' from ' + c.r.join(', ') : '') : 'Missing';
+    const list = dialog.querySelector('.prices');
+    list.replaceChildren();
+    const p = (!c.v && c.d && PRICES.cards[c.d]) || {};
+    for (const [key, label] of [['pulse', 'PulseAPI UK market'], ['cm', 'Cardmarket trend'], ['low', 'Cheapest listing']]) {
+      if (!p[key]) continue;
+      const [price, url, hover] = p[key];
+      const row = document.createElement('a');
+      row.href = url; row.target = '_blank'; row.rel = 'noopener';
+      row.title = hover || '';
+      row.innerHTML = '<span></span><b></b>';
+      row.firstChild.textContent = label + (/last seen/.test(hover || '') ? ' (last seen)' : '');
+      row.lastChild.textContent = CUR + price;
+      list.appendChild(row);
+    }
+    if (!list.childElementCount) {
+      const none = document.createElement('p');
+      none.className = 'none';
+      none.textContent = c.v ? 'Reverse holos aren\'t priced: PulseAPI\'s price is the normal print\'s.' : 'No price yet.';
+      list.appendChild(none);
+    }
+    const i = slots.indexOf(c);
+    dialog.querySelector('.prev').disabled = !slots.slice(0, i).some(Boolean);
+    dialog.querySelector('.next').disabled = !slots.slice(i + 1).some(Boolean);
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function stepCard(dir) {
+    let i = slots.indexOf(shown);
+    do i += dir; while (i >= 0 && i < slots.length && !slots[i]);
+    if (i >= 0 && i < slots.length) openCard(slots[i]);
+  }
+
+  dialog.querySelector('.close').addEventListener('click', () => dialog.close());
+  dialog.querySelector('.prev').addEventListener('click', () => stepCard(-1));
+  dialog.querySelector('.next').addEventListener('click', () => stepCard(1));
+  // A click on the backdrop (the dialog itself, outside its box) closes it.
+  dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => {
+    // Back to the page the last card shown is on.
+    if (shown && view !== CLOSED) {
+      const v = viewOfCard(shown);
+      if (v !== view) { view = v; layout(); update(); }
+    }
+  });
+
   function goTo(number) {
     const want = number.trim().replace(/^#/, '').toUpperCase().replace(/\d+/g, d => String(+d));
     if (!want) return;
@@ -714,21 +849,35 @@ SCRIPT = r"""
   nextBtn.addEventListener('click', () => flip(1));
   document.addEventListener('keydown', e => {
     const t = e.target;
+    if (dialog.open) {  // ← → step through the cards instead of turning pages
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); stepCard(e.key === 'ArrowRight' ? 1 : -1); }
+      return;
+    }
     if ((t.closest && t.closest('input, select, textarea')) || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); flip(1); }
     if (e.key === 'ArrowLeft') { e.preventDefault(); flip(-1); }
   });
   let startX = null;
   book.addEventListener('pointerdown', e => { startX = e.clientX; });
+  let swiped = false;
   book.addEventListener('pointerup', e => {
     if (startX === null) return;
     const dx = e.clientX - startX;
     startX = null;
-    if (Math.abs(dx) >= 40) flip(dx < 0 ? 1 : -1);
+    swiped = Math.abs(dx) >= 40;
+    if (swiped) flip(dx < 0 ? 1 : -1);
   });
   book.addEventListener('click', e => {
-    if (animating) e.preventDefault();
-    else if (view === CLOSED && e.target.closest('.cover')) flip(1);
+    const was = swiped;
+    swiped = false;
+    if (animating || was) { e.preventDefault(); return; }
+    if (view === CLOSED && e.target.closest('.cover')) { flip(1); return; }
+    const el = e.target.closest('.cell');
+    if (el && el.card && !el.closest('.flap')) openCard(el.card);
+  });
+  book.addEventListener('keydown', e => {
+    const el = e.target.closest && e.target.closest('.cell');
+    if (el && el.card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCard(el.card); }
   });
   const relayout = () => {
     if (view !== CLOSED) view = viewOfCard(firstShown());
@@ -811,9 +960,17 @@ def write_binder_html(sets, path, prices=None):
         '</div></div>'
         '<button type="button" id="next" aria-label="Next page">›</button></div>'
         '<div class="below"><span id="where"></span><span id="here"></span></div>'
+        '<dialog id="card" aria-label="Card"><div class="box">'
+        '<button type="button" class="close" aria-label="Close">×</button>'
+        '<div class="big"><img alt=""></div>'
+        '<div class="about"><h2></h2><p class="alt"></p><p class="where"></p>'
+        '<p class="status"></p><div class="prices"></div>'
+        '<a class="full" target="_blank" rel="noopener">Open the full-size picture</a>'
+        '<div class="step"><button type="button" class="prev">‹ Previous</button>'
+        '<button type="button" class="next">Next ›</button></div></div></div></dialog>'
         '<p class="note">Cards go in set order, a pocket each, starting on the right-hand page as '
         'a binder does when its cover opens. Secret rares are the cards numbered past the set\'s '
-        'printed count. Click a card for its large picture; turn pages with the arrows, the '
+        'printed count. Click a card for its big picture, prices and whether it\'s owned or on order; turn pages with the arrows, the '
         '← → keys or a swipe.</p>'
         if sets else '<h1>Binders</h1><p class="empty-page">No sets yet.</p>')
     page = (

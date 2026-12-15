@@ -406,7 +406,7 @@ class MainTests(unittest.TestCase):
                          [("M2a-001", "pulseapi", "2.50")])
         self.assertIn("Pricing 1 spare card(s) with PulseAPI", out)
 
-    def test_binder_cards_are_priced_by_pulseapi(self):
+    def test_binder_cards_are_priced_by_pulseapi_and_cardmarket(self):
         class Pulse(PriceGuide):
             id, name = "pulseapi", "PulseAPI"
 
@@ -414,18 +414,27 @@ class MainTests(unittest.TestCase):
                 return [Offer(marketplace="", card_id=c.card_id, url="p", price=Decimal("1.25"),
                               currency="GBP", title="UK market price") for c in cards]
 
+        class Cardmarket(PriceGuide):
+            id, name = "cardmarket", "Cardmarket"
+
+            def search_set(self, cards, ctx):
+                return [Offer(marketplace="", card_id=c.card_id, url="cm", price=Decimal("2.00"),
+                              currency="GBP", title="trend") for c in cards[:1]]
+
         with tempfile.TemporaryDirectory() as d:
             cards, prices = os.path.join(d, "binder_cards.csv"), os.path.join(d, "binder_prices.csv")
             with open(cards, "w", encoding="utf-8-sig", newline="") as f:
                 f.write("Set Name,TCGdex Set,Language,Card Number,Card Name,TCGdex Card ID,English Name\n"
                         "MEGA Dream ex,M2a,Japanese,001,フシギダネ,M2a-001,Bulbasaur\n"
                         "MEGA Dream ex,M2a,Japanese,250,x,M2a-250,\n")
-            _, out = self.run_main(plugins={"pulseapi": Pulse()}, binder=(cards, prices))
+            _, out = self.run_main(plugins={"pulseapi": Pulse(), "cardmarket": Cardmarket()},
+                                   binder=(cards, prices))
             with open(prices, encoding="utf-8-sig") as f:
                 rows = list(csv.DictReader(f))
-        self.assertEqual([(r["TCGdex Card ID"], r["Price (GBP)"]) for r in rows],
-                         [("M2a-001", "1.25"), ("M2a-250", "1.25")])
-        self.assertIn("Pricing the binder page's 2 card(s) with PulseAPI", out)
+        self.assertEqual(sorted((r["TCGdex Card ID"], r["Marketplace"], r["Price (GBP)"]) for r in rows),
+                         [("M2a-001", "cardmarket", "2.00"), ("M2a-001", "pulseapi", "1.25"),
+                          ("M2a-250", "pulseapi", "1.25")])
+        self.assertIn("Pricing the binder page's 2 card(s) with Cardmarket and PulseAPI", out)
 
     def test_no_spares_priced_without_pulseapi(self):
         with tempfile.TemporaryDirectory() as d:

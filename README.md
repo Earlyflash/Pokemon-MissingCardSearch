@@ -513,7 +513,11 @@ with the other pages, for the sets at least 70% complete, or `--min-complete`)
 lays each set out a card to a pocket in set order: owned cards in full,
 missing ones as a faint picture in an empty sleeve, outlined and tagged if
 they're on order (`ordered.txt`), and spares with how many copies you have.
-Hover over a card for its name in Japanese and English.
+Hover over a card for its name in Japanese and English; click it (or tab to it
+and press Enter) for a window with its big picture, names, number, whether
+it's owned (and how many copies), missing or on order (and from where), and
+its prices with links: PulseAPI's and Cardmarket's trend, and for missing
+cards the cheapest listing found. ← → step through the cards while it's open.
 
 Pick a set from the tiles at the top (its logo, English name and how much
 of it you own). Its binder starts closed, the cover being the set's logo
@@ -538,8 +542,9 @@ price is the normal print's.
 
 The prices come from `price_search.py`: `missing_cards.py` lists every card
 of the binder sets in `binder_cards.csv`, the overnight search prices them
-with PulseAPI into `binder_prices.csv` (reusing the sets it reads for the
-missing cards, so it costs few requests), and puts them in the page.
+with PulseAPI and Cardmarket's price guide into `binder_prices.csv` (PulseAPI
+reuses the sets it reads for the missing cards; Cardmarket looks each card
+up on TCGdex once a month), and puts them in the page.
 
 ### Reading the pages online
 

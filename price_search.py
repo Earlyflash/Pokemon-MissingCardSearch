@@ -419,22 +419,32 @@ def binder_paths(args):
             os.path.join(os.path.dirname(os.path.abspath(args.guide_out)), BINDER_PRICES_NAME))
 
 
+# The price guides every binder card is priced with, when they're running.
+BINDER_GUIDES = ("pulseapi", "cardmarket")
+
+
 def price_binder(plugins, make_ctx, currency, args):
     """Price every card of the binder page's sets (missing_cards.py's
-    binder_cards.csv) with PulseAPI into binder_prices.csv, for the page's
-    price labels and its inside covers' totals. The sets were read for the
-    missing cards already, so this costs few requests if any. Returns the
+    binder_cards.csv) with PulseAPI and Cardmarket's price guide into
+    binder_prices.csv (price_guide.csv's columns), for the page's price
+    labels, card windows and inside covers' totals. PulseAPI reads whole
+    sets, already read for the missing cards, so it costs few requests if
+    any; Cardmarket looks each card up on TCGdex once a month. Returns the
     number of prices written, or None if nothing was priced."""
-    pulse = next((p for p in plugins if p.id == "pulseapi"), None)
+    guides = [p for p in plugins if p.id in BINDER_GUIDES]
     cards_in, prices_out = binder_paths(args)
-    if pulse is None or not os.path.isfile(cards_in):
+    if not guides or not os.path.isfile(cards_in):
         return None
     groups = load_missing(cards_in, args.sets)
     if not groups:
         return None
     print(f"Pricing the binder page's {sum(len(cards) for _, cards in groups)} card(s) "
-          "with PulseAPI...")
-    found, failures = run_plugin(pulse, groups, make_ctx(pulse))
+          f"with {' and '.join(p.name for p in guides)}...")
+    found, failures = [], 0
+    for plugin in guides:
+        got, failed = run_plugin(plugin, groups, make_ctx(plugin))
+        found += got
+        failures += failed
     rates = exchange_rates({o.currency.upper() for _, o in found}, currency)
     ranked = rank_offers(groups, found, rates, args.include_uncertain)
     ensure_parent(prices_out)

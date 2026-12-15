@@ -32,8 +32,8 @@ OFFERS_NAME = "offers.csv"
 GUIDE_NAME = "price_guide.csv"
 SPARE_PRICES_NAME = "spare_prices.csv"
 BLOCK_ID = "card-prices"
-# price_search.py's PulseAPI prices for every card the binder page shows
-# (missing_cards.py's binder_cards.csv), in spare_prices.csv's format.
+# price_search.py's PulseAPI and Cardmarket prices for every card the binder
+# page shows (missing_cards.py's binder_cards.csv), in price_guide.csv's format.
 BINDER_PRICES_NAME = "binder_prices.csv"
 _BLOCK = re.compile(r'<script id="' + BLOCK_ID + r'" type="application/json">.*?</script>', re.S)
 _TREND = re.compile(r"\btrend ([A-Z]{3}) ([\d.]+)")
@@ -78,9 +78,9 @@ def read_card_prices(offers_path, guide_path, names=None, spares_path=None, bind
         "cards": {card id: {"pulse": [price, url, hover], "cm": [price, url, hover],
                             "low": [price, url, hover]}}}
     from price_search.py's CSVs; a card only has the prices that were found.
-    Spares (`spares_path`) and the binder page's cards (`binder_path`,
-    every card of the sets it shows, in spare_prices.csv's format) only
-    have "pulse". Prices are strings with two decimals."""
+    Spares (`spares_path`) only have "pulse"; the binder page's cards
+    (`binder_path`, every card of the sets it shows, in price_guide.csv's
+    format) have "pulse" and "cm". Prices are strings with two decimals."""
     names = _shop_names() if names is None else names
     cards, currency = {}, None
 
@@ -89,12 +89,18 @@ def read_card_prices(offers_path, guide_path, names=None, spares_path=None, bind
         if old is None or price < Decimal(old[0]):
             cards[card_id][key] = [f"{price:.2f}", *value]
 
-    guide, gcol = _rows(guide_path)
-    for r in guide:
-        price = _money(r[gcol])
-        if price is None:
-            continue
-        currency = gcol[len("Price ("):-1]
+    def read_guide(path):
+        nonlocal currency
+        rows, gcol = _rows(path)
+        for r in rows:
+            price = _money(r[gcol])
+            if price is None:
+                continue
+            currency = gcol[len("Price ("):-1]
+            guide_row(r, price)
+        return rows
+
+    def guide_row(r, price):
         if r["Marketplace"] == "pulseapi":
             put(r["TCGdex Card ID"], "pulse", price, [r["URL"], r["Listing Title"] or ""])
         elif r["Marketplace"] == "cardmarket":
@@ -108,12 +114,12 @@ def read_card_prices(offers_path, guide_path, names=None, spares_path=None, bind
                 hover = f"No trend price · {hover}"
             put(r["TCGdex Card ID"], "cm", price, [r["URL"], hover])
 
+    guide = read_guide(guide_path)
+    binder = read_guide(binder_path) if binder_path else []
     spares = read_spare_prices(spares_path) if spares_path else None
-    binder = read_spare_prices(binder_path) if binder_path else None
-    for more in (spares, binder):
-        for card_id, (price, url, hover) in (more or {}).get("cards", {}).items():
-            currency = currency or more["currency"]
-            put(card_id, "pulse", Decimal(price), [url, hover])
+    for card_id, (price, url, hover) in (spares or {}).get("cards", {}).items():
+        currency = currency or spares["currency"]
+        put(card_id, "pulse", Decimal(price), [url, hover])
 
     offers, ocol = _rows(offers_path)
     counts = {}
@@ -133,7 +139,7 @@ def read_card_prices(offers_path, guide_path, names=None, spares_path=None, bind
     times = [t for t in (_mtime(guide_path) if guide else None,
                          _mtime(offers_path) if offers else None,
                          _mtime(spares_path) if spares and spares["cards"] else None,
-                         _mtime(binder_path) if binder and binder["cards"] else None) if t]
+                         _mtime(binder_path) if binder else None) if t]
     return {"asof": f"{max(times):%d %b, %H:%M}" if times else None,
             "currency": currency or "GBP", "cards": cards}
 
