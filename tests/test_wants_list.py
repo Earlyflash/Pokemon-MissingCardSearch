@@ -13,6 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import wants_list  # noqa: E402
 from marketplaces import cardmarket  # noqa: E402
+from marketplaces.base import MissingCard  # noqa: E402
 
 MISSING = {"sets": [
     {"set_id": "sv10", "set_name": "Destined Rivals", "language": "English", "tcgdex_lang": "en",
@@ -108,6 +109,24 @@ class TestHelpers(unittest.TestCase):
             {"name": "Abyss Eye Booster Box", "idExpansion": 2},
             {"name": "Lillie's Support Gift Box", "idExpansion": 3},
         ]), {1: "Mega Evolution", 2: "Abyss Eye", 6409: "MEGA Dream ex: Additionals"})
+
+    def test_products_by_place_for_a_set_tcgdex_lacks(self):
+        def card(n, name):
+            return MissingCard(f"M7-{n}", "M7", "Aura Seeker", str(n), name, "Japanese", "ja")
+        names = [f"{c}card{i}" for i, c in enumerate("ABCDEFGHIJ")]
+        cards = [card(i, n) for i, n in enumerate(names, 1)]
+        # Cardmarket's list isn't in order in the file, and words one card's name differently.
+        products = [{"idProduct": 100 + i, "idExpansion": 7, "name": f"{n} [Tackle]"}
+                    for i, n in enumerate(names, 1)][::-1]
+        products[0]["name"] = "Other [Tackle]"
+        got = wants_list.products_by_place("Aura Seeker", cards, products, {7: "Aura Seeker"})
+        self.assertEqual(got["M7-1"], 101)
+        self.assertEqual(len(got), 9)
+        self.assertNotIn("M7-10", got)
+        # Not a set that's a different size, or whose names don't line up, or another set.
+        for bad in (products[1:], [{**p, "idProduct": -p["idProduct"]} for p in products]):
+            self.assertEqual(wants_list.products_by_place("Aura Seeker", cards, bad, {7: "Aura Seeker"}), {})
+        self.assertEqual(wants_list.products_by_place("Aura Seeker", cards, products, {7: "Aura Storm"}), {})
 
     def test_versions_in_product_order(self):
         products = [{"idProduct": 851251, "name": "Mega Absol ex", "idExpansion": 6209},

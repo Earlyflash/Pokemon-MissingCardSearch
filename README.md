@@ -676,7 +676,10 @@ trainers and energy need only the name. Without the expansion Cardmarket adds
 the card from any set, and without the version any print of it in the set. A card whose name or attacks
 contain its expansion's name keeps Cardmarket's brackets
 (`1 Mega Rayquaza ex [Roar of the Ruler | Storm Emeralda] (V.4) (Storm Emeralda)`),
-as flattened it loses its version or expansion in the box. Each card is matched to its Cardmarket product through TCGdex and
+as flattened it loses its version or expansion in the box. Each card is matched to its Cardmarket product through TCGdex, or
+for a new set TCGdex doesn't have yet, by its place in the set (Cardmarket
+lists a set's products in card order; the whole set comes from
+`binder_cards.csv`, and is only used if the two line up by name), and
 the line is built from Cardmarket's own product name, so it matches what
 Cardmarket expects. It also writes a CSV next to the list with every missing
 card, its price and whether it made the list, so you can check it against

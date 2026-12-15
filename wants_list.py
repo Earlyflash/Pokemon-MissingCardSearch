@@ -69,6 +69,8 @@ UNBOXED_EXPANSIONS = {6409: "MEGA Dream ex: Additionals"}
 PENNY = Decimal("0.01")
 # missing_cards.py's print-by-print list, written next to missing_cards.csv.
 DEFAULT_MISSING_PRINTS = data_path("missing_prints.csv")
+# Every card of the sets it lists, which it writes there too: see products_by_place.
+SET_CARDS_NAME = "binder_cards.csv"
 PRICE_FIELDS = ("trend", "low", "avg", "avg7", "avg30")
 # Cards whose abilities or attacks Cardmarket's site has renamed (to the
 # official English names, when Delta Reign came out) but its product list
@@ -116,6 +118,51 @@ def expansion_names(nonsingles):
             if m and exp is not None and len(m.group(1)) < len(found.get(exp, m.group(1) + "?")):
                 found[exp] = m.group(1)
     return {**UNBOXED_EXPANSIONS, **boxes, **plain}
+
+
+def products_by_place(set_name, set_cards, products, expansions):
+    """{card_id: idProduct} for a set TCGdex doesn't have yet (Aura Seeker,
+    weeks after it came out), from `set_cards`, every card of it in number
+    order: Cardmarket adds a set's products in that order too. Only for an
+    expansion of the set's name with exactly as many products, at least nine
+    in ten of them starting with the same letters as the card in their
+    place; the odd one that doesn't is left out."""
+    for exp in [e for e, name in expansions.items() if name.casefold() == set_name.casefold()]:
+        listed = sorted((p for p in products if p.get("idExpansion") == exp
+                         and p.get("idProduct") is not None), key=lambda p: p["idProduct"])
+        if not listed or len(listed) != len(set_cards):
+            continue
+        # Four letters, as the two word some names differently: "Fight
+        # Arena" and "Fighting Arena", "Sceptile ex" and "Sceptile".
+        same = {c.card_id: p["idProduct"] for c, p in zip(set_cards, listed)
+                if _sort_key(c.name_en or c.name)[0][:4] == _sort_key(p.get("name") or "")[0][:4] != ""}
+        if len(same) >= 0.9 * len(listed):
+            return same
+    return {}
+
+
+def fill_in_products(groups, pids, set_cards_path, products, nonsingles):
+    """Add products_by_place's products to `pids` for the cards TCGdex gave
+    none. Returns {set name: how many cards}. Reverse holo prints, which
+    Cardmarket keeps in another expansion, aren't looked for."""
+    def unlinked(cards):
+        return [c for c in cards if pids.get((c.card_id, c.finish)) is None
+                and c.finish in (None, FINISH_NORMAL)]
+    if not any(unlinked(cards) for _, cards in groups) or not os.path.isfile(set_cards_path):
+        return {}
+    expansions, filled = expansion_names(nonsingles), {}
+    whole = {(s["set_id"], s["language"]): cards for s, cards in load_missing(set_cards_path)}
+    for s, cards in groups:
+        wanted = unlinked(cards)
+        if not wanted:
+            continue
+        found = products_by_place(s["set_name"], whole.get((s["set_id"], s["language"]), []),
+                                  products, expansions)
+        for c in wanted:
+            if c.card_id in found:
+                pids[(c.card_id, c.finish)] = found[c.card_id]
+                filled[s["set_name"]] = filled.get(s["set_name"], 0) + 1
+    return filled
 
 
 def versions(products):
@@ -431,6 +478,12 @@ def main(argv=None):
     if filtering and rate is None:
         sys.exit(f"Couldn't get a EUR->{currency} rate, so can't filter by price.")
 
+    filled = fill_in_products(groups, pids, os.path.join(
+        os.path.dirname(os.path.abspath(args.missing_file)), SET_CARDS_NAME),
+        products.get("products", []), nonsingles.get("products", []))
+    for set_name, n in filled.items():
+        print(f"{set_name}: TCGdex has no Cardmarket products for {n} card(s), so matched by "
+              "their place in Cardmarket's list of the set.")
     rows = build_rows(groups, pids, products.get("products", []),
                       nonsingles.get("products", []), guide, args.price_field, rate)
     for r in rows:
@@ -469,7 +522,7 @@ def main(argv=None):
     if on_order:
         print(f"{on_order} left out as already ordered ({args.ordered}).")
     if no_product:
-        print(f"{len(no_product)} left out because TCGdex has no Cardmarket product for them:")
+        print(f"{len(no_product)} left out because no Cardmarket product was found for them:")
         for r in no_product:
             finish = f" ({r['finish']})" if r.get("finish") else ""
             print(f"  {r['set_name']} #{r['local_id']} {r['name']}{finish}")
