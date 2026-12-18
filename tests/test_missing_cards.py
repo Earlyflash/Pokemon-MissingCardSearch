@@ -526,7 +526,7 @@ class RunExporterTests(unittest.TestCase):
     """The export with MEGA Dream ex finishes is retried, except when the
     login has expired, and falls back to one without them."""
 
-    def run_with(self, results):
+    def run_with(self, results, login_saved=True, headful=False):
         """Run run_exporter with export.js answering `results` in turn: each
         (exit code, stderr). Returns (commands run, printed output)."""
         calls, answers = [], list(results)
@@ -538,16 +538,31 @@ class RunExporterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             cookies = os.path.join(tmp, "session.json")
-            open(cookies, "w").close()
+            if login_saved:
+                open(cookies, "w").close()
             out = io.StringIO()
             with patch.object(missing_cards.subprocess, "run", fake_run), \
-                 patch.object(missing_cards.os.path, "isfile", lambda p: True), \
+                 patch.object(missing_cards.os.path, "isfile", lambda p: login_saved or p != cookies), \
                  patch.object(missing_cards.os.path, "isdir", lambda p: True), \
                  patch.object(missing_cards.shutil, "which", lambda n: "/usr/bin/node"), \
                  patch.object(missing_cards.sys, "stderr", io.StringIO()), \
                  redirect_stdout(out):
-                missing_cards.run_exporter("me", os.path.join(tmp, "out.csv"), ["--cookies", cookies])
+                missing_cards.run_exporter("me", os.path.join(tmp, "out.csv"), ["--cookies", cookies],
+                                           headful=headful)
         return calls, out.getvalue()
+
+    def test_finishes_are_asked_for_without_a_saved_login(self):
+        # RareCandy's API gives them to anyone.
+        calls, out = self.run_with([(0, "")], login_saved=False)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--m2a-variants", calls[0])
+        self.assertNotIn("--scrape", calls[0])
+        self.assertNotIn("login", out)
+
+    def test_headful_scrapes_so_you_can_sign_in(self):
+        calls, _ = self.run_with([(0, "")], headful=True)
+        self.assertIn("--scrape", calls[0])
+        self.assertIn("--headful", calls[0])
 
     def test_a_navigation_race_is_tried_again(self):
         calls, out = self.run_with([(1, "Export failed: Execution context was destroyed, most likely because of a navigation.\n"),

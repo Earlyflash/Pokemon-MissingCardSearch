@@ -110,25 +110,30 @@ still has its normal print listed. Cards with only one print (the ex,
 trainers and secret rares), and every other set, are listed by card as in
 `missing_cards.csv`. Each print's Cardmarket product comes from TCGdex,
 which also supplies the pattern names; that's one more TCGdex request per
-card in the set. A copy with no finish in the export (if RareCandy's card
-page couldn't be read) counts as the normal print, and the output names
-those cards.
+card in the set. A copy with no finish in the export (if the export had to
+scrape RareCandy's card pages and one couldn't be read) counts as the normal
+print, and the output names those cards.
 
-`--profile` asks RareCandyExporter for the finishes whenever a RareCandy login
-is cached, since only the profile's owner can see them. Sign in once with:
+`--profile` always asks RareCandyExporter for the finishes. It reads the
+whole portfolio, finishes included, from RareCandy's API, which needs no login
+and takes under a minute. Only if the API fails does the exporter scrape the
+portfolio page instead, and then it reads the finishes from each owned M2a
+card's page, which takes a few minutes and needs you signed in to RareCandy,
+since only the profile's owner can see them there. To keep a login ready for
+that, sign in once with:
 
 ```bash
 python missing_cards.py --profile Earlyflash --headful
 ```
 
-That opens a browser window to log in to RareCandy, and the login is kept in
-`~/PokemonData/.rarecandy-session.json` for later runs, overnight ones
-included. It lasts 7 days and each run renews it for another 7, so you only
-need to log in again after a week without a run, or when RareCandy stops
-renewing it (perhaps 30 days after logging in, when its refresh token is
-dated to run out). Without a login, or if it has expired, the export runs without
-finishes and `missing_prints.csv` lists M2a by card too. With finishes, the
-export takes a few minutes longer, as it opens each owned M2a card's page.
+That scrapes in a browser window you can log in to RareCandy in, and the
+login is kept in `~/PokemonData/.rarecandy-session.json` for later runs,
+overnight ones included. It lasts 7 days and each run renews it for another
+7, so you only need to log in again after a week without a run, or when
+RareCandy stops renewing it (perhaps 30 days after logging in, when its
+refresh token is dated to run out). If the API fails and there's no working
+login, the export runs without finishes and `missing_prints.csv` lists M2a
+by card too.
 
 TCGdex only has Japanese names for Japanese cards, so English names come
 from Cardmarket, which lists every card in English: each card's Cardmarket
@@ -287,7 +292,7 @@ has none or `--no-rarities` was given. `finish` is always `null` for now.
 | `--csv FILE` | A CSV exported with RareCandyExporter. |
 | `--profile NAME` | RareCandy profile name or URL; runs RareCandyExporter first. |
 | `--export-csv FILE` | Where `--profile` saves the export (default `rarecandy_export.csv` in `~/PokemonData`). The RareCandy login is cached in `~/PokemonData/.rarecandy-session.json`. |
-| `--headful` | With `--profile`, open a browser to sign in to RareCandy so the export includes MEGA Dream ex finishes (see above). |
+| `--headful` | With `--profile`, scrape in a browser window you can sign in to RareCandy in, so the export still has MEGA Dream ex finishes on a night RareCandy's API fails (see above). |
 | `--set NAME` | Only check this RareCandy set (repeatable). Default: every set in the collection. |
 | `--map "NAME=CODE"` | Match a RareCandy set name to a TCGdex set code for this run (repeatable). |
 | `--set-map FILE` | Set name overrides file (default `set_map.json`). |
@@ -459,8 +464,8 @@ If something goes wrong overnight, you get an email rather than a silent
 failure. That covers a step that fails (the code update, the RareCandy
 export, the order or arrived emails, the price search or the upload), any
 marketplace that couldn't search some of the sets (named with how many), and
-also a RareCandy login that has expired, so the export ran without the MEGA
-Dream ex finishes. Each problem is added to `nightly_problems.txt` in
+also a RareCandy login that has expired on a night the export had to scrape,
+so it ran without the MEGA Dream ex finishes. Each problem is added to `nightly_problems.txt` in
 `~/PokemonData/logs`. At the end of the run, `alert_email.sh` emails the list with
 the end of the log and the command to sign in again, using Claude Code and
 your Microsoft 365 email like the deals email. Once the email has gone, the
