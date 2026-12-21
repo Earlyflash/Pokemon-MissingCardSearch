@@ -3,7 +3,9 @@ ordered.txt: cards bought but not yet in the RareCandy collection
 -----------------------------------------------------------------
 One card per line. The first field is the card, either a TCGdex card id
 ("me01-161", "M2a-003"), followed by "energy" or "ball" for one of a
-card's reverse holos where missing_cards.py lists them ("M2a-032 energy"), or a line copied from an earlier Cardmarket wants
+card's reverse holos where missing_cards.py lists them ("M2a-032 energy"),
+or "either" for one of its reverse holos when the order doesn't say which
+(Cardmarket's emails don't: "M2a-032 either"), or a line copied from an earlier Cardmarket wants
 list ("1 Mega Absol ex Terminal Period Claw of Darkness (V.2) (Mega
 Evolution)"; the amount says how many are on order, 1 if left off). Anything
 after a " | " is notes for people and for whatever adds the lines (an email
@@ -23,19 +25,22 @@ import os
 import re
 from collections import Counter
 
-from marketplaces.base import FINISH_NORMAL, FINISHES
+from marketplaces.base import FINISH_BALL, FINISH_ENERGY, FINISH_NORMAL, FINISHES
 
 FIELD_SEP = " | "
+# A reverse holo whose pattern the order doesn't say: one of these two.
+FINISH_EITHER = "either"
+EITHER_PRINTS = (FINISH_ENERGY, FINISH_BALL)
 ARRIVED_NAME = "ordered_arrived.txt"
 # Orders whose emails have been moved to the orders folder, one per line.
 FILED_NAME = "emails_filed.txt"
-_CARD_ID = re.compile(r"([^\s()]+-[^\s()]+)(?:\s+(" + "|".join(FINISHES) + r"))?", re.IGNORECASE)
+_CARD_ID = re.compile(r"([^\s()]+-[^\s()]+)(?:\s+(" + "|".join((*FINISHES, FINISH_EITHER)) + r"))?", re.IGNORECASE)
 
 
 def card_key(card_id, finish=None):
     """How ordered.txt names one print of a card, in lower case: the card id,
-    plus the finish for a reverse holo ("m2a-032 energy"). A plain card id is
-    the normal print."""
+    plus the finish for a reverse holo ("m2a-032 energy", or "m2a-032 either"
+    when the pattern isn't known). A plain card id is the normal print."""
     card_id = (card_id or "").lower()
     return card_id if finish in (None, FINISH_NORMAL) else f"{card_id} {finish}"
 
@@ -63,9 +68,24 @@ def _read_lines(path):
         return []
 
 
+def _split_either(key):
+    """(card id, True) for an "either" key ("m2a-032 either"), else (key, False)."""
+    card_id, _, finish = key.rpartition(" ")
+    return (card_id, True) if finish == FINISH_EITHER else (key, False)
+
+
+def covered_keys(key):
+    """The card keys a line's key stands for: both reverse holos for an
+    "either" key, which is counted as ordered for each until it arrives, so
+    neither is bought again; the key itself otherwise."""
+    card_id, either = _split_either(key)
+    return [card_key(card_id, f) for f in EITHER_PRINTS] if either else [key]
+
+
 def read_ordered(path):
     """Returns (set of card keys, Counter of wants list names). A missing file
-    means nothing is on order."""
+    means nothing is on order. An "either" line gives both reverse holo keys
+    (see covered_keys)."""
     ids, names = set(), Counter()
     for line in _read_lines(path):
         parsed = parse_line(line)
@@ -73,7 +93,7 @@ def read_ordered(path):
             continue
         card_id, amount, name = parsed
         if card_id:
-            ids.add(card_id)
+            ids.update(covered_keys(card_id))
         else:
             names[name] += amount
     return ids, names
@@ -82,16 +102,18 @@ def read_ordered(path):
 def read_ordered_shops(path):
     """{card key: [shop, ...]} for every card id line, the shop being the
     third field ("me01-161 | 2026-09-28 | Cardmarket | ..."), one per line
-    that names one. A card with no shop noted maps to an empty list."""
+    that names one. A card with no shop noted maps to an empty list. An
+    "either" line counts for both reverse holos (see covered_keys)."""
     shops = {}
     for line in _read_lines(path):
         parsed = parse_line(line)
         if not parsed or not parsed[0]:
             continue
         fields = [f.strip() for f in line.split(FIELD_SEP.strip())]
-        mine = shops.setdefault(parsed[0], [])
-        if len(fields) > 2 and fields[2] and fields[2] not in mine:
-            mine.append(fields[2])
+        for key in covered_keys(parsed[0]):
+            mine = shops.setdefault(key, [])
+            if len(fields) > 2 and fields[2] and fields[2] not in mine:
+                mine.append(fields[2])
     return shops
 
 
@@ -108,16 +130,35 @@ def prune_arrived(path, checked_ids, missing_ids, arrived_path=None, today=None)
     that weren't checked stay put, as do wants list name lines, which can't
     be tied to a card.
 
+    An "either" line arrives with one of its card's reverse holos: each
+    reverse holo that has turned up, and that no "energy" or "ball" line
+    arriving now accounts for, takes one "either" line, so of three copies
+    on order, two arrive once both patterns are in.
+
     The arrived file keeps each line's notes, so whatever adds lines can tell
     an order it has already added from a new one.
 
     Returns (arrived lines, number of wants list name lines left in place)."""
     lines = _read_lines(path)
+    turned_up = lambda key: key in checked_ids and key not in missing_ids  # noqa: E731
+    keys = [(parse_line(line) or (None,))[0] for line in lines]
+    # Reverse holos in, less those taken by their own lines, for "either" lines.
+    spare = Counter()
+    for key in {k for k in keys if k and _split_either(k)[1]}:
+        card_id = _split_either(key)[0]
+        for finish in EITHER_PRINTS:
+            k = card_key(card_id, finish)
+            if turned_up(k) and k not in keys:
+                spare[card_id] += 1
     keep, arrived, names = [], [], 0
-    for line in lines:
+    for line, card_id in zip(lines, keys):
         parsed = parse_line(line)
-        card_id = parsed and parsed[0]
-        if card_id and card_id in checked_ids and card_id not in missing_ids:
+        base, either = _split_either(card_id) if card_id else (None, False)
+        if either and spare[base] > 0:
+            spare[base] -= 1
+            arrived.append(line.strip())
+            continue
+        if card_id and not either and turned_up(card_id):
             arrived.append(line.strip())
             continue
         if parsed and not card_id:

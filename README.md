@@ -797,7 +797,11 @@ M2a-003 | 2026-09-29 | Japan2UK | #40112 | Mega Venusaur ex 003/193 (M2a)
 Only the part before the first ` | ` is read: a TCGdex card id (as in the
 missing cards CSV's TCGdex Card ID column) or a Cardmarket wants list line.
 For one of a MEGA Dream ex card's reverse holos, follow the id with `energy`
-or `ball` (`M2a-032 energy`); the id alone is the normal print.
+or `ball` (`M2a-032 energy`); the id alone is the normal print. When the
+order doesn't say which pattern (Cardmarket's emails often don't), use
+`either` (`M2a-032 either`): both patterns count as on order, so neither is
+bought again, and the line moves to `ordered_arrived.txt` once one of them
+turns up in the collection (one line per pattern that turns up).
 The rest is notes. A card id line is one copy; list it twice for two. Lines
 starting with `#` are comments; put `# cancelled ` in front of a card's line
 when its order is cancelled or refunded. For marketplace orders, a

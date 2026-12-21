@@ -51,6 +51,49 @@ class ParseLineTests(unittest.TestCase):
         self.assertEqual(names, {"switch (black bolt)": 1})
 
 
+class EitherTests(unittest.TestCase):
+    """A reverse holo whose pattern the order doesn't say ("M2a-140 either")."""
+
+    def write(self, d, text):
+        path = os.path.join(d, "ordered.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def test_parsed_and_counted_for_both_patterns(self):
+        self.assertEqual(ordered.parse_line("M2a-140 either | x"), ("m2a-140 either", 1, None))
+        with tempfile.TemporaryDirectory() as d:
+            path = self.write(d, "M2a-140 either | 2026-12-20 | Cardmarket | 1\n")
+            self.assertEqual(ordered.read_ordered(path)[0], {"m2a-140 energy", "m2a-140 ball"})
+            self.assertEqual(ordered.read_ordered_shops(path),
+                             {"m2a-140 energy": ["Cardmarket"], "m2a-140 ball": ["Cardmarket"]})
+
+    def prune(self, text, missing):
+        checked = {"m2a-140", "m2a-140 energy", "m2a-140 ball"}
+        with tempfile.TemporaryDirectory() as d:
+            path = self.write(d, text)
+            arrived, _ = ordered.prune_arrived(path, checked, missing,
+                                               today=datetime.date(2026, 12, 22))
+            with open(path, encoding="utf-8") as f:
+                return arrived, f.read()
+
+    def test_stays_until_a_pattern_turns_up(self):
+        text = "M2a-140 either | a\n"
+        self.assertEqual(self.prune(text, {"m2a-140 energy", "m2a-140 ball"}), ([], text))
+
+    def test_one_line_arrives_per_pattern_in(self):
+        text = "M2a-140 either | a\nM2a-140 either | b\nM2a-140 either | c\n"
+        self.assertEqual(self.prune(text, {"m2a-140 energy"}),
+                         (["M2a-140 either | a"], "M2a-140 either | b\nM2a-140 either | c\n"))
+        self.assertEqual(self.prune(text, set()),
+                         (["M2a-140 either | a", "M2a-140 either | b"], "M2a-140 either | c\n"))
+
+    def test_a_pattern_ordered_by_name_takes_its_own_arrival(self):
+        text = "M2a-140 ball | a\nM2a-140 either | b\n"
+        self.assertEqual(self.prune(text, {"m2a-140 energy"}), (["M2a-140 ball | a"], "M2a-140 either | b\n"))
+        self.assertEqual(self.prune(text, set()), (["M2a-140 ball | a", "M2a-140 either | b"], ""))
+
+
 class PruneArrivedTests(unittest.TestCase):
     def write(self, d, text):
         path = os.path.join(d, "ordered.txt")

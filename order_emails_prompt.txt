@@ -28,15 +28,23 @@ in the set has the card's name (a Pokémon's ex and its secret rares, say),
 match the rarity the email gives with each one's "rarity" from
 https://api.tcgdex.net/v2/<lang>/cards/<card id>: Cardmarket's UR is TCGdex's
 "Ultra Rare", SAR "Special illustration rare", SR "Super Rare", AR
-"Illustration rare", RR "Double rare", RRR "Triple Rare", and MUR "Mega Hyper Rare". Look this up
-for every set: sets don't lay out their rarities alike (Inferno X's UR Mega
+"Illustration rare", RR "Double rare", RRR "Triple Rare", and MUR "Mega
+Hyper Rare". Look this up for every set: sets don't lay out their rarities alike (Inferno X's UR Mega
 Charizard X ex is M2-094 and its gold M2-116 is Mega Hyper Rare), so never
 go by the numbers of another set or an earlier order. If the card is one of a
 MEGA Dream ex (M2a) card's reverse holos, add " energy" for the Energy
 pattern or " ball" for any other pattern (Poké Ball, Love Ball, Team Rocket,
 ...) after the id, e.g. "M2a-032 energy"; Cardmarket names these as
 version V.1 (energy) and V.2 (ball) of the card in "MEGA Dream ex:
-Additionals". If you know the card's set but more than one card in it fits
+Additionals". Their emails often don't give the version: then look the card
+up in missing_prints.csv in the current folder (its "TCGdex Card ID" and
+"Finish" columns). If just one of its patterns is listed there, and
+ordered.txt has no line for that pattern yet (its own, or "either", or one
+you've added this run), use it and add " (id picked from missing list)" to
+the end of the line. Otherwise add " either" after the id, e.g. "M2a-032
+either": one of the two patterns, settled when the card arrives. Never write
+a MEGA Dream ex reverse holo by name because its pattern is unknown; use
+"either". If you know the card's set but more than one card in it fits
 everything the email says (the two halves of a LEGEND card share a name,
 say, and Cardmarket's emails give no card number), read missing_prints.csv
 in the current folder, the cards still missing from the collection. If
