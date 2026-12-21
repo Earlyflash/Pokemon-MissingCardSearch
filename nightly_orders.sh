@@ -8,6 +8,8 @@
 # Run it before nightly_search.sh (see "Running it overnight" in README.md).
 # It first pulls the latest code (update.sh) and restarts itself to run it;
 # set NIGHTLY_NO_UPDATE=1 to skip that.
+# A card it adds in another language than Japanese or English (a Korean
+# copy bought by mistake, say) goes in nightly_problems.txt, so it's emailed.
 # Claude is stopped after ORDER_EMAIL_TIMEOUT (default 20m) so a hung run
 # can't hold up the search, and the log (logs/nightly_orders.log in the data
 # folder) keeps its last LOG_LINES (default 5000) lines.
@@ -37,6 +39,10 @@ if [ -z "$NIGHTLY_NO_UPDATE$NIGHTLY_UPDATED" ]; then
     sh "$REPO/update.sh" >> "$LOG" 2>&1 || problem "update.sh couldn't pull the latest code (ran the code already there)."
     NIGHTLY_UPDATED=1 exec sh "$REPO/$(basename "$0")" "$@"
 fi
+# What ordered.txt held before, to find the lines this run adds.
+BEFORE="$(mktemp)" || exit 1
+trap 'rm -f "$BEFORE"' EXIT
+cp ordered.txt "$BEFORE" 2>/dev/null || : > "$BEFORE"
 {
     # shellcheck disable=SC2086  # EMAIL_TOOLS is a list
     timeout "${ORDER_EMAIL_TIMEOUT:-20m}" "$CLAUDE" -p "$(cat "$REPO/order_emails_prompt.txt")" \
@@ -49,3 +55,13 @@ fi
     # Keep it in order date, shop and order number order, new orders included.
     python3 "$REPO/ordered.py" sort "$DATA_DIR/ordered.txt"
 } >> "$LOG" 2>&1
+# The collection is Japanese and English, so a new card in another language
+# (Cardmarket's "- Korean -") is most likely a slip: flag it while the order
+# can still be cancelled. Cancelled lines start with "#", so skip those.
+LANGUAGES='Korean|Chinese|German|French|Italian|Spanish|Portuguese|Dutch|Polish|Russian|Thai|Indonesian'
+[ -f ordered.txt ] && grep -v '^#' ordered.txt | grep -vxFf "$BEFORE" | grep -iwE "$LANGUAGES" |
+while IFS= read -r line; do
+    printf '%s nightly_orders: a card in another language (not Japanese or English) was ordered; cancel it if that was a slip: %s\n' \
+        "$(date '+%Y-%m-%d %H:%M')" "$line" >> "$PROBLEMS"
+done
+exit 0

@@ -12,6 +12,10 @@ For every other order, add one line to the end of ordered.txt per single card
 
 <card id> | <order date as YYYY-MM-DD> | <shop> | <order number> | seller <seller> | <the card as the email names it>
 
+Copy the card as the email names it in full, language included (Cardmarket's
+"- Japanese -" or "- Korean -", say): a card in another language than
+Japanese or English is flagged for checking, and that needs the language.
+
 The "seller <seller>" field is for marketplaces where each order comes from
 one seller, such as Cardmarket ("Seller: KardKafe" in its emails, giving
 "seller KardKafe") and eBay. Leave it out for orders from a shop itself.
@@ -19,7 +23,15 @@ one seller, such as Cardmarket ("Seller: KardKafe" in its emails, giving
 The card id is the card's TCGdex id. Find it from TCGdex's set listing at
 https://api.tcgdex.net/v2/<lang>/sets/<set id> (lang "en" for English cards,
 "ja" for Japanese): use the "id" of the card whose localId matches the card's
-number in that set, e.g. me01-161 or M2a-003. If the card is one of a
+number in that set, e.g. me01-161 or M2a-003. When more than one card
+in the set has the card's name (a Pokémon's ex and its secret rares, say),
+match the rarity the email gives with each one's "rarity" from
+https://api.tcgdex.net/v2/<lang>/cards/<card id>: Cardmarket's UR is TCGdex's
+"Ultra Rare", SAR "Special illustration rare", SR "Super Rare", AR
+"Illustration rare", RR "Double rare", RRR "Triple Rare", and MUR "Mega Hyper Rare". Look this up
+for every set: sets don't lay out their rarities alike (Inferno X's UR Mega
+Charizard X ex is M2-094 and its gold M2-116 is Mega Hyper Rare), so never
+go by the numbers of another set or an earlier order. If the card is one of a
 MEGA Dream ex (M2a) card's reverse holos, add " energy" for the Energy
 pattern or " ball" for any other pattern (Poké Ball, Love Ball, Team Rocket,
 ...) after the id, e.g. "M2a-032 energy"; Cardmarket names these as

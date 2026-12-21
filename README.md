@@ -828,7 +828,10 @@ Claude can read order confirmations from your email and add their cards to
   names of another email connector). Claude may only search and read email,
   read `~/PokemonData`, edit `ordered.txt` and fetch from TCGdex. Its report
   is appended to `~/PokemonData/logs/nightly_orders.log`, and `ordered.txt` is
-  sorted afterwards. Schedule it before
+  sorted afterwards. A card it adds in a language other than Japanese or
+  English (a Korean copy bought by mistake, say) is noted in
+  `nightly_problems.txt`, so the problem alert email tells you while the order
+  can still be cancelled. Schedule it before
   `nightly_search.sh` (see [Running it overnight](#running-it-overnight)).
 - **Or in Claude Cowork:** make a daily scheduled task, give it your
   `~/PokemonData` folder, and paste in the prompt from
