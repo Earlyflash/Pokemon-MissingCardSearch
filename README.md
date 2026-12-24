@@ -202,7 +202,8 @@ so cards from sets under the cut-off have no prices.
 Sets you've started but are under the `--min-complete` cut-off get tiles
 too, but sets under 10% complete (`--html-min-complete`) are left out, as
 is a series or language with none at 10% or more, and the totals at the
-top count only the sets shown. Sets that couldn't be checked are listed at
+top count only the sets shown. The Mega Evolution promos are left out too
+(`--html-hide`). Sets that couldn't be checked are listed at
 the end.
 
 ### Spares
@@ -300,6 +301,7 @@ has none or `--no-rarities` was given. `finish` is always `null` for now.
 | `--out FILE` | Where to write the missing cards (default `missing_cards.csv` in `~/PokemonData`). |
 | `--html FILE` | Where to write the set overview (default `missing_cards.html` in a `pages/` folder next to `--out`). |
 | `--html-min-complete PERCENT` | Leave sets under this much complete off the set overview (default `10`). |
+| `--html-hide [SET_ID ...]` | Leave these sets off the set overview however complete they are (default `M-P mep`, the Mega Evolution promos). With no ids, hides none. |
 | `--spares-out FILE` | Where to write the cards you own more than once (default `spares.csv` next to `--out`); see [Spares](#spares). |
 | `--spares-min-price AMOUNT` | On the spares page, spares in a set's main numbering (not past it) worth this or less each at Pulse prices, or unpriced, count as bulk (default `1`). |
 | `--json FILE` | Also write the missing cards as JSON, grouped by set (see below). |

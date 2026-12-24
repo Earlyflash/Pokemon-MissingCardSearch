@@ -724,6 +724,18 @@ class MainTests(unittest.TestCase):
         self.assertNotIn("<h2>Japanese</h2>", page)
         self.assertIn("<b>2/3</b><span>cards owned</span>", page)
 
+    def test_html_hides_the_sets_asked_for(self):
+        page = self.html_page("--html-hide", "m2A")
+        self.assertNotIn("M2a · 1/3 owned", page)
+        self.assertIn("<b>2/3</b><span>cards owned</span>", page)
+
+    def test_html_hides_mega_promos_by_default(self):
+        promos = {"set_id": "M-P", "owned_count": 27, "total": 132}
+        hide = missing_cards.build_arg_parser().parse_args(["--csv", "x.csv"]).html_hide
+        self.assertFalse(missing_cards.on_overview(promos, 10, hide))
+        self.assertTrue(missing_cards.on_overview(promos, 10))
+        self.assertTrue(missing_cards.on_overview(dict(promos, set_id="M2a"), 10, hide))
+
     def test_html_marks_ordered_cards(self):
         with tempfile.TemporaryDirectory() as d:
             ordered = os.path.join(d, "ordered.txt")

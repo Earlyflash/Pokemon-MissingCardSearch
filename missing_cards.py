@@ -1586,14 +1586,26 @@ def _set_group(sets, prefix, ordered=None):
     return f'<div class="sets grid">{tiles}</div>{panels}'
 
 
+# Sets left off the overview however complete they are: Mega Evolution promos,
+# Japanese and English, which aren't being collected as a set.
+HTML_HIDDEN_SETS = ("M-P", "mep")
+
+
+def on_overview(r, hide_below, hide_sets=()):
+    """True if a set belongs on the overview page: complete enough, and not
+    one of the set ids in `hide_sets`."""
+    return completion(r) >= hide_below and r["set_id"].lower() not in {s.lower() for s in hide_sets}
+
+
 def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10, ordered=None,
-               prices=None):
+               prices=None, hide_sets=()):
     """A page to look over: a section per language, the one you own the most
     cards in first, split by series, newest first, with a tile per set
     coloured by how complete it is and saying how many cards it's missing,
     closest to finished first. Clicking a tile shows its missing cards under
     that series' tiles, one set per language at a time. Sets under
-    `hide_below` percent complete are left out, and so is a series or
+    `hide_below` percent complete, and those in `hide_sets` (set ids), are
+    left out, and so is a series or
     language with none at or above it, and out of every total. Card pictures are on unless "Show
     card pictures" is unticked, and only the open set's are loaded. Missing
     cards on order (`ordered`, from read_ordered_shops) are marked with a gem.
@@ -1602,7 +1614,7 @@ def write_html(results, unmatched, path, below=(), min_complete=0, hide_below=10
     (every set's "spares", whatever its completion) are on their own page,
     spares.html (see spares_page.py), which a "spares" tile links to."""
     e = html.escape
-    shown = [r for r in [*results, *below] if completion(r) >= hide_below]
+    shown = [r for r in [*results, *below] if on_overview(r, hide_below, hide_sets)]
     hidden = {}
     for r in [*results, *below]:
         if completion(r) < hide_below:
@@ -1725,6 +1737,10 @@ def build_arg_parser():
     p.add_argument("--html-min-complete", type=float, default=10, metavar="PERCENT",
                    help="Leave sets under this percentage complete off the --html page "
                         "(default: %(default)g).")
+    p.add_argument("--html-hide", nargs="*", default=list(HTML_HIDDEN_SETS), metavar="SET_ID",
+                   help="Leave these TCGdex set ids off the --html page however complete they "
+                        f"are (default: {' '.join(HTML_HIDDEN_SETS)}, the Mega Evolution "
+                        "promos). With no ids, hides none.")
     p.add_argument("--spares-out", metavar="FILE",
                    help="CSV of the cards you own more than once, with how many copies are "
                         "spare, for price_search.py to price (default: spares.csv next to "
@@ -1793,7 +1809,7 @@ def main(argv=None):
                           spares_only=[r for r in below if r.get("spares")])
     if args.rarities:
         # Every set the overview shows, which goes further than --min-complete.
-        shown = [r for r in below if completion(r) >= args.html_min_complete]
+        shown = [r for r in below if on_overview(r, args.html_min_complete, args.html_hide)]
         add_rarities([*results, *shown], DEFAULT_RARITIES_CACHE,
                      spares_only=[r for r in below if r.get("spares") and r not in shown],
                      also=unrated_cards([*results, *below], rarities))
@@ -1822,7 +1838,7 @@ def main(argv=None):
     ensure_parent(html_out)
     write_html(results, unmatched, html_out, below, args.min_complete, args.html_min_complete,
                read_ordered_shops(args.ordered),
-               prices_for(os.path.dirname(os.path.abspath(args.out))))
+               prices_for(os.path.dirname(os.path.abspath(args.out))), args.html_hide)
     print(f"Wrote the set overview to {os.path.abspath(html_out)}")
     binder_html = pages_path(os.path.dirname(os.path.abspath(args.out)), BINDER_HTML_NAME)
     # Only the sets worth hunting the rest of (--min-complete), as in missing_cards.csv.
