@@ -18,7 +18,8 @@ Every product title follows one pattern:
 so a card matches on number plus set: the set name in brackets (with any
 code prefix like "SV2a: " dropped) equal to the card's set name, a code
 prefix equal to its TCGdex set id, or a promo number's code ("S-P") equal to
-its set id. Vintage "NO. 008" numbers are Pokédex numbers, not card numbers,
+its set id. The shop lists all of Storm Emeralda as "Storm Esmeralda", so a
+set name one letter out matches too (see same_set_name). Vintage "NO. 008" numbers are Pokédex numbers, not card numbers,
 so those listings never match.
 
 Each product variant is one physical copy with its own condition and price;
@@ -40,6 +41,8 @@ SET_CODE = re.compile(r"^(?P<code>[A-Za-z]{1,3}\d+[A-Za-z]*)\s*:\s*(?P<name>.+)$
 CONDITION_WORDS = {"near mint": "NM", "light play": "LP", "lightly played": "LP",
                    "moderate play": "MP", "moderately played": "MP",
                    "heavy play": "HP", "heavily played": "HP", "damaged": "DMG"}
+# What the shop puts before a set's name: "MEGA Expansion 30th Celebration".
+SET_PREFIX = re.compile(r"^MEGA Expansion\s+", re.I)
 GRADE = re.compile(r"\b(PSA|BGS|CGC|SGC|ACE|TAG|Beckett)\s*(\d+(?:\.\d)?)\b", re.I)
 
 
@@ -62,7 +65,7 @@ def parse_title(title):
     # every Japanese one ends its set with "(JPN)".
     if not JAPANESE.search(set_part):
         return None
-    set_part = JAPANESE.sub("", set_part)
+    set_part = SET_PREFIX.sub("", JAPANESE.sub("", set_part))
     number, promo = None, None
     if not raw_number.upper().startswith("NO."):
         number = normalize_number(raw_number)
@@ -73,6 +76,26 @@ def parse_title(title):
     return {"number": number, "promo": promo, "set_name": set_part,
             "set_code": code.group("code") if code else None,
             "set_short": code.group("name") if code else set_part}
+
+
+def one_letter_out(a, b):
+    """True if adding, dropping or changing one letter turns a into b."""
+    if len(a) > len(b):
+        a, b = b, a
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), len(a))
+    if len(a) == len(b):
+        return a != b and a[i + 1:] == b[i + 1:] and a[i].isalpha() and b[i].isalpha()
+    return len(b) - len(a) == 1 and a[i:] == b[i + 1:] and b[i].isalpha()
+
+
+def same_set_name(listed, wanted):
+    """True if a listing's set name (normalised) is the wanted one, or a
+    misspelling of it: one letter out, in a name long enough for that not to
+    be chance, and not the name of another set ("Collection X" and "Y")."""
+    if not wanted or listed == wanted:
+        return bool(wanted)
+    from marketplaces.totalcards import SET_IDS  # it imports this module
+    return len(wanted) >= 8 and listed not in SET_IDS and one_letter_out(listed, wanted)
 
 
 def matches(parsed, card):
@@ -86,7 +109,7 @@ def matches(parsed, card):
     if parsed["set_code"] and normalize_code(parsed["set_code"]) == set_id:
         return True
     wanted = normalize_text(card.set_name)
-    return bool(wanted) and wanted in (normalize_text(parsed["set_name"]), normalize_text(parsed["set_short"]))
+    return any(same_set_name(normalize_text(parsed[k]), wanted) for k in ("set_name", "set_short"))
 
 
 def condition(variant):

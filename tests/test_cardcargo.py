@@ -119,5 +119,30 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(offer.grade, "PSA 10")
 
 
+class MisspelledSetTests(unittest.TestCase):
+    def matches(self, title, set_id, set_name, number):
+        wanted = MissingCard(f"{set_id}-{number}", set_id, set_name, number, "", "Japanese", "ja")
+        return cardcargo.matches(cardcargo.parse_title(title), wanted)
+
+    def test_set_name_one_letter_out(self):
+        title = "(#108/076) Raikou ex - Holo [Storm Esmeralda (JPN)]"
+        self.assertTrue(self.matches(title, "M6", "Storm Emeralda", "108"))
+        self.assertFalse(self.matches(title, "M6", "Storm Emeralda", "107"))
+
+    def test_mega_expansion_before_the_set_name(self):
+        title = "(#110/103) Morpeko - Holo [MEGA Expansion 30th Celebration (JPN)]"
+        self.assertTrue(self.matches(title, "M6a", "30th Celebration", "110"))
+        self.assertFalse(self.matches(title, "M2", "Inferno X", "110"))
+
+    def test_another_sets_name_is_not_a_misspelling(self):
+        self.assertFalse(self.matches("(#001/060) Weedle - Normal [Collection X (JPN)]", "XY1b", "Collection Y", "001"))
+
+    def test_one_letter_out(self):
+        for a, b, wanted in (("abcd", "abxcd", True), ("abcd", "abcx", True), ("abcd", "abcde", True),
+                             ("abcd", "abcd", False), ("abcd", "axxd", False), ("abcd", "abcdef", False),
+                             ("part 1", "part 2", False)):
+            self.assertEqual((cardcargo.one_letter_out(a, b), cardcargo.one_letter_out(b, a)), (wanted, wanted), (a, b))
+
+
 if __name__ == "__main__":
     unittest.main()
