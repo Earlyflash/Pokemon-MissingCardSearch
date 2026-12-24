@@ -1,3 +1,4 @@
+import argparse
 import csv
 import gzip
 import html.parser
@@ -930,6 +931,20 @@ class SearchContextTests(unittest.TestCase):
         self.assertEqual(ctx.stale, 2)
         self.assertEqual(len(ctx._progress_stream.getvalue().splitlines()), 1)  # said once
 
+    def test_an_old_copy_isnt_used_for_a_429_when_the_plugin_waits_it_out(self):
+        ctx = self.cached_ctx(cache_ttl=0)
+        ctx._retry_rate_limits = False
+        with patch("urllib.request.urlopen", lambda req, timeout: self.FakeResponse(b"{}")):
+            ctx.fetch("https://a.example/1")
+
+        def limited(req, timeout):
+            raise self.http_error(req, 429)
+
+        with patch("urllib.request.urlopen", limited):
+            self.assertEqual(ctx.fetch("https://a.example/1"), "{}")
+            with self.assertRaises(urllib.error.HTTPError):
+                ctx.fetch("https://a.example/1", stale_on_429=False)
+
     def test_a_404_isnt_hidden_by_an_old_copy(self):
         ctx = self.cached_ctx(cache_ttl=0)
         answers = [b"{}", 404]
@@ -1036,6 +1051,42 @@ class DiscoverTests(unittest.TestCase):
         for pid, plugin in plugins.items():
             self.assertEqual(plugin.id, pid)
             self.assertIsInstance(plugin, Marketplace)
+
+
+class PriceOwnedTests(unittest.TestCase):
+    def test_every_print_including_cards_tcgdex_does_not_have(self):
+        asked = {}
+
+        class Guide(Marketplace):
+            price_guide = True
+
+            def __init__(self, pid):
+                self.id = self.name = pid
+
+            def search_set(self, cards, ctx):
+                assert ctx.state["every_print"]
+                asked.setdefault(self.id, []).extend(c.card_id for c in cards)
+                return [Offer(self.id, c.card_id, "u", Decimal("1.50"), "GBP", title=c.local_id) for c in cards]
+
+        ctxs = {}
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "distribution_cards.csv"), "w", encoding="utf-8") as f:
+                f.write("Set Name,TCGdex Set,Language,Card Number,Card Name,TCGdex Card ID\n"
+                        "Inferno X,M2,Japanese,001,Oddish,M2-001\n"
+                        "Battle Region,,Japanese,25,Pikachu,\nBattle Region,,Japanese,26,Raichu,\n")
+            args = argparse.Namespace(missing_json=os.path.join(d, "missing_cards.csv"), sets=[],
+                                      guide_out=os.path.join(d, "price_guide.csv"), include_uncertain=False)
+            make_ctx = lambda p: ctxs.setdefault(p.id, SearchContext(p, progress_stream=io.StringIO()))  # noqa: E731
+            with redirect_stdout(io.StringIO()):
+                rows = price_search.price_owned([Guide("pulseapi"), Guide("cardmarket")], make_ctx, "GBP", args)
+            with open(os.path.join(d, "owned_prices.csv"), encoding="utf-8-sig", newline="") as f:
+                got = [(r["TCGdex Set"], r["TCGdex Card ID"], r["Listing Title"], r["Marketplace"])
+                       for r in csv.DictReader(f)]
+        self.assertEqual(rows, 4)
+        self.assertEqual(asked, {"pulseapi": ["M2-001", "?25", "?26"], "cardmarket": ["M2-001"]})
+        self.assertEqual(got, [("M2", "M2-001", "001", "pulseapi"), ("M2", "M2-001", "001", "cardmarket"),
+                               ("", "", "25", "pulseapi"), ("", "", "26", "pulseapi")])
+        self.assertFalse(any("every_print" in c.state for c in ctxs.values()))
 
 
 if __name__ == "__main__":

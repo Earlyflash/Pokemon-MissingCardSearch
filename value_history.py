@@ -7,8 +7,8 @@ prices can be followed over time. nightly_search.sh runs it after the search:
 
   python value_history.py
 
-It reads the prices in binder_prices.csv, spare_prices.csv and
-price_guide.csv, and the copies owned in distribution_cards.csv (with each
+It reads the prices in owned_prices.csv, binder_prices.csv,
+spare_prices.csv and price_guide.csv, and the copies owned in distribution_cards.csv (with each
 copy's finish from rarecandy_export.csv where it says). RareCandy's purchase
 prices are wrong, so they're never read. The database stays in the data
 folder: publish.sh doesn't upload it.
@@ -28,7 +28,8 @@ Tables (money is in pence):
                ("", "Holo", "Energy Reverse Holo", ...); seen is 0 when
                PulseAPI sent none that night and its last one was used
              source "cardmarket": price is the trend price (empty if there's
-               none) and low the cheapest copy, any language or condition
+               none) and low the cheapest copy, any language or condition; print
+               is "" or a reverse holo ("Energy Reverse Holo")
   owned    date, card, finish, copies
              finish is RareCandy's ("Normal", "Energy Reverse Holofoil"), or
              "" when it isn't known
@@ -42,13 +43,14 @@ import sqlite3
 import sys
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from card_prices import BINDER_PRICES_NAME, GUIDE_NAME, SPARE_PRICES_NAME
+from card_prices import BINDER_PRICES_NAME, GUIDE_NAME, OWNED_PRICES_NAME, SPARE_PRICES_NAME
 from data_dir import DATA_DIR
+from marketplaces.cardmarket import PRINT_NOTE
 from missing_cards import DISTRIBUTION_CARDS_NAME, normalize_number
 
 DB_NAME = "value_history.db"
 EXPORT_NAME = "rarecandy_export.csv"
-PRICE_FILES = (BINDER_PRICES_NAME, SPARE_PRICES_NAME, GUIDE_NAME)
+PRICE_FILES = (OWNED_PRICES_NAME, BINDER_PRICES_NAME, SPARE_PRICES_NAME, GUIDE_NAME)
 TREND = re.compile(r"\btrend EUR ([\d.]+)")
 # "UK market price: Wurmple 004/193 (MEGA Dream ex) Energy Reverse Holo"
 PRINT = re.compile(r"^.*\)\s*(?P<print>.*)$")
@@ -129,7 +131,7 @@ def price_rows(rows, rate):
         elif r["Marketplace"] == "cardmarket":
             m = TREND.search(title)
             trend = Decimal(m.group(1)) * rate if m and rate else None
-            key, row = "", [pence(trend), pence(listed), 1]
+            key, row = title.partition(PRINT_NOTE)[2], [pence(trend), pence(listed), 1]
         else:
             continue
         key = (card_key(r), r["Marketplace"], key)

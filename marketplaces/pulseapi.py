@@ -154,7 +154,9 @@ class PulseAPI(Marketplace):
         headers = {"x-api-key": ctx.config["PULSEAPI_KEY"]}
         for attempt in range(MAX_RETRIES + 1):
             try:
-                body = ctx.fetch(url, headers=headers, as_json=True)
+                # Wait a 429 out rather than take an old page from the cache,
+                # whose prices would pass for today's.
+                body = ctx.fetch(url, headers=headers, as_json=True, stale_on_429=False)
                 break
             except urllib.error.HTTPError as e:
                 if e.code == 401:
@@ -339,7 +341,8 @@ class PulseAPI(Marketplace):
             # finish (e.g. a reverse holo). Missing cards don't say which
             # finish, so prefer the standard print, else offer each.
             standard = [h for h in hits if not h.get("material") and not h.get("promo_info")]
-            chosen = standard or hits
+            # price_search.py's price_owned asks for every print.
+            chosen = hits if ctx.state.get("every_print") else standard or hits
             found = []
             for h in chosen:
                 offer = self.offer(card, h, MATCH_EXACT if len(chosen) == 1 else MATCH_LIKELY, ctx)

@@ -55,6 +55,8 @@ class ValueHistoryTests(unittest.TestCase):
         self.age(name, days_old)
 
     def age(self, name, days):
+        if not os.path.exists(os.path.join(self.dir, name)):
+            return
         when = (datetime.datetime.now() - datetime.timedelta(days=days)).timestamp()
         os.utime(os.path.join(self.dir, name), (when, when))
 
@@ -85,6 +87,16 @@ class ValueHistoryTests(unittest.TestCase):
             ("M6a-134", "cardmarket", "", 1600, 800, 1),
             ("M6a-134", "pulseapi", "Holo", 2046, None, 0)])
         self.assertEqual(self.query("SELECT gbp_per_eur FROM nights"), [(0.8,)])
+
+    def test_every_print_of_the_cards_owned(self):
+        self.write("owned_prices.csv", PRICE, [
+            cardmarket(WURMPLE, "0.50", "0.60", "trend EUR 1.00; print: Love Ball Reverse Holo"),
+            pulse(VUNION, "3.00", "Pikachu V-UNION 025/028 (25th Anniversary Collection) Holo")])
+        self.run_it()
+        self.assertEqual(self.query("SELECT print, price, low FROM prices WHERE source = 'cardmarket' "
+                                    "AND print != ''"), [("Love Ball Reverse Holo", 80, 50)])
+        self.assertEqual(self.query("SELECT price FROM prices JOIN owned USING (date, card) "
+                                    "JOIN cards ON cards.id = card WHERE card_id = ''"), [(300,)])
 
     def test_owned_by_finish_where_the_export_agrees(self):
         self.run_it()
@@ -119,7 +131,8 @@ class ValueHistoryTests(unittest.TestCase):
 
     def test_no_prices(self):
         for name in value_history.PRICE_FILES:
-            os.remove(os.path.join(self.dir, name))
+            if os.path.exists(os.path.join(self.dir, name)):
+                os.remove(os.path.join(self.dir, name))
         self.assertEqual(self.run_it(), 1)
         self.assertFalse(os.path.exists(self.db))
 

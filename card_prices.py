@@ -39,6 +39,8 @@ BLOCK_ID = "card-prices"
 # price_search.py's PulseAPI and Cardmarket prices for every card the binder
 # page shows (missing_cards.py's binder_cards.csv), in price_guide.csv's format.
 BINDER_PRICES_NAME = "binder_prices.csv"
+# Its prices for every print of every card owned, for value_history.py.
+OWNED_PRICES_NAME = "owned_prices.csv"
 # PulseAPI's picture of each reverse holo in those sets, which the binder page
 # shows: {"M2a|Japanese": {"4 ball": [URL, "Love Ball Reverse Holo"]}}.
 REVERSE_PICTURES_NAME = "reverse_pictures.json"

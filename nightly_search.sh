@@ -87,10 +87,11 @@ python3 value_history.py >> "$LOG" 2>&1 || problem "value_history.py failed (exi
 search_log() { tail -n "+$((log_lines + 1))" "$LOG"; }
 # A shop whose searches fail doesn't fail the whole run, so look for them in
 # its summary ("  japan2uk: 11 offer(s), 4 set(s) failed") and in the line
-# for the spares' prices.
+# for the spares' and owned cards' prices.
 failed="$(search_log | sed -n \
     -e 's/^  \([a-z0-9_]*\): [0-9]* [a-z]*(s), \([0-9]*\) set(s) failed$/\1 (\2)/p' \
-    -e 's/^Wrote [0-9]* spare price(s) (\([0-9]*\) set(s) failed) to .*/spare prices (\1)/p' |
+    -e 's/^Wrote [0-9]* spare price(s) (\([0-9]*\) set(s) failed) to .*/spare prices (\1)/p' \
+    -e 's/^Wrote [0-9]* owned price(s) (\([0-9]*\) set(s) failed) to .*/owned prices (\1)/p' |
     paste -sd, - | sed 's/,/, /g')"
 if [ -n "$failed" ]; then
     reason="$(search_log | grep -m1 '^\[[a-z0-9_]*\] .*: search failed: ')"

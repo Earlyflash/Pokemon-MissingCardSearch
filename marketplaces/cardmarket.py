@@ -168,6 +168,10 @@ def money(value):
     return None if value in (None, "") else Decimal(str(value))
 
 
+# Before a reverse holo's name at the end of its price's title; value_history.py reads it.
+PRINT_NOTE = "; print: "
+
+
 def describe(row):
     text = "Cheapest copy on Cardmarket (any language or condition)"
     trend = money(row.get("trend"))
@@ -234,11 +238,12 @@ class Cardmarket(Marketplace):
         url = TCGDEX_CARD_URL.format(lang=urllib.parse.quote(card.tcgdex_lang or "en"),
                                      card_id=urllib.parse.quote(card.card_id))
         try:
-            pid, why = product_id(ctx.fetch(url, as_json=True, max_age=TCGDEX_MAX_AGE)), None
+            tcgdex_card = ctx.fetch(url, as_json=True, max_age=TCGDEX_MAX_AGE)
+            pid, why = product_id(tcgdex_card), None
         except urllib.error.HTTPError as e:
             if e.code != 404:
                 raise
-            pid, why = None, "TCGdex has no such card"
+            tcgdex_card, pid, why = None, None, "TCGdex has no such card"
         if pid is None:
             pid = self.product_by_place(card, ctx)
         if pid is None:
@@ -248,19 +253,28 @@ class Cardmarket(Marketplace):
                 ctx.debug(f"{card.card_id}: TCGdex has no Cardmarket product")
             return []
         pid = self.product_fixes(ctx, card.tcgdex_lang or "en").get(pid, pid)
+        prints = [(pid, "")]
+        if ctx.state.get("every_print"):  # price_search.py's price_owned: the reverse holos too
+            prints += [(reverse, name) for key, name, reverse in card_variants(tcgdex_card)
+                       if key != FINISH_NORMAL and reverse is not None and reverse != pid]
+        return [o for o in (self.offer(card, *p, ctx) for p in prints) if o]
+
+    def offer(self, card, pid, print_name, ctx):
+        """The price guide's price for one product, or None if it has none.
+        `print_name` ("Energy Reverse Holo") goes in the title's PRINT_NOTE."""
         row = self.price_guide_rows(ctx).get(pid)
         low = money((row or {}).get("low"))
         if low is None:
-            return []
-        return [Offer(
+            return None
+        return Offer(
             marketplace=self.id,
             card_id=card.card_id,
             url=PRODUCT_URL.format(id=pid),
             price=low,
             currency="EUR",
-            title=describe(row),
+            title=describe(row) + (PRINT_NOTE + print_name if print_name else ""),
             match=MATCH_EXACT,
-        )]
+        )
 
 
 PLUGIN = Cardmarket()

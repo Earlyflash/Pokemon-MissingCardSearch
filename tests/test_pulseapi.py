@@ -78,7 +78,8 @@ class FakeContext(SearchContext):
         self.queries = []
         self.headers = []
 
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
+    def fetch(self, url, headers=None, as_json=False, timeout=30, stale_on_429=True):
+        assert not stale_on_429  # an old page would pass for today's prices
         self.headers.append(headers)
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
         self.queries.append(q)
@@ -125,6 +126,13 @@ class PulseAPITests(unittest.TestCase):
         self.assertEqual(pulseapi.set_id_guesses("SV2a"), ["SV2a", "sv2a"])
         self.assertEqual(pulseapi.set_id_guesses("M2", "Japanese"), ["m2_jp", "M2", "m2"])
         self.assertEqual(pulseapi.set_id_guesses("swsh7"), ["swsh7"])
+
+    def test_every_print_when_asked(self):
+        ctx = FakeContext(SV151)
+        self.assertEqual(len(self.plugin.search_set([card("sv03.5-001")], ctx)), 1)
+        ctx.state["every_print"] = True
+        self.assertEqual(sorted(o.price for o in self.plugin.search_set([card("sv03.5-001")], ctx)),
+                         [Decimal("0.2"), Decimal("0.9")])
 
     def test_prices_an_english_set_found_by_its_pokemontcg_style_id(self):
         ctx = FakeContext(SV151)

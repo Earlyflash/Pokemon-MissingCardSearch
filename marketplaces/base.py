@@ -368,14 +368,15 @@ class SearchContext:
                 self.progress(f"DNS lookup failed ({e.reason}); trying again in {wait}s")
                 self._sleep(wait)
 
-    def fetch(self, url, headers=None, as_json=False, timeout=30, max_age=None):
+    def fetch(self, url, headers=None, as_json=False, timeout=30, max_age=None, stale_on_429=True):
         """GET `url` and return its body (text, or parsed JSON with as_json).
 
         A cached copy younger than the cache TTL (or `max_age` seconds, for
         data that hardly ever changes, if that's longer) is used without
         asking the site. An older one is checked with the site using its
         ETag / Last-Modified, so an unchanged page costs a 304 rather than a
-        download, and is still used if the site can't be reached. Requests
+        download, and is still used if the site can't be reached (for a 429,
+        unless stale_on_429 is False, for a plugin that waits it out). Requests
         from one plugin are spaced at least `min_interval` seconds apart."""
         headers = headers or {}
         path = self._cache_path(url, headers) if self.cache_dir else None
@@ -398,8 +399,9 @@ class SearchContext:
         except Exception as e:  # noqa: BLE001 -- an old copy beats no copy
             # Only for a site that's down or still rate limiting; a 404 or a
             # refused key is an answer, not an outage.
-            gone = isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429
-            if age is None or gone:
+            limited = isinstance(e, urllib.error.HTTPError) and e.code == 429
+            gone = isinstance(e, urllib.error.HTTPError) and e.code < 500 and not limited
+            if age is None or gone or (limited and not stale_on_429):
                 raise
             if not self.stale:
                 self.progress(f"couldn't refresh from the site ({e}); using cached copies "

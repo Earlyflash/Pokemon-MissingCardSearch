@@ -5,6 +5,7 @@ import sys
 import unittest
 import urllib.error
 from decimal import Decimal
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from marketplaces import cardmarket  # noqa: E402
@@ -68,6 +69,20 @@ class FakeContext(SearchContext):
 
 
 class CardmarketTests(unittest.TestCase):
+    def test_reverse_holos_too_when_asked(self):
+        ctx = FakeContext()
+        detail = {"pricing": {"cardmarket": {"idProduct": 825955}}, "variants_detailed": [
+            {"type": "normal"}, {"type": "reverse", "foil": "energy", "thirdParty": {"cardmarket": 719448}},
+            {"type": "reverse", "foil": "loveball", "thirdParty": {"cardmarket": 111111}}]}
+        url = "https://api.tcgdex.net/v2/en/cards/sv10-081"
+        with mock.patch.dict(TCGDEX, {url: detail}):
+            self.assertEqual(len(cardmarket.PLUGIN.search(card("sv10-081"), ctx)), 1)
+            ctx.state["every_print"] = True
+            plain, energy = cardmarket.PLUGIN.search(card("sv10-081"), ctx)  # the Love Ball has no price
+        self.assertNotIn("print:", plain.title)
+        self.assertEqual((energy.price, energy.title.endswith("; trend EUR 1.95; print: Energy Reverse Holo")),
+                         (Decimal("0.49"), True))
+
     def test_card_variants(self):
         detail = {"pricing": {"cardmarket": {"idProduct": 1}}, "variants_detailed": [
             {"type": "normal", "thirdParty": {"cardmarket": 1}},

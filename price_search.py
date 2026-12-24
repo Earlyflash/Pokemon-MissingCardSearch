@@ -36,7 +36,7 @@ from decimal import Decimal, ROUND_HALF_UP
 import marketplaces
 from marketplaces.base import (FINISH_NORMAL, MATCH_LEVELS, MATCH_UNCERTAIN, MissingCard, Offer,
                                SearchContext, finish_key)
-from card_prices import BINDER_PRICES_NAME, SPARE_PRICES_NAME, read_card_prices, refresh_html, save_reverse_pictures
+from card_prices import BINDER_PRICES_NAME, OWNED_PRICES_NAME, SPARE_PRICES_NAME, read_card_prices, refresh_html, save_reverse_pictures
 import site_nav
 import spares_page
 import binder_page
@@ -322,6 +322,10 @@ def print_guide_report(groups, ranked, currency, plugin_results, plugins=()):
         print(f"  {pid}: {len(offers)} price(s){extra}")
 
 
+# Starts the stand-in id of a card TCGdex doesn't have, which isn't written out.
+NO_ID = "?"
+
+
 def write_csv(groups, ranked, currency, path, cheapest_only=False):
     cols = ["Set Name", "TCGdex Set", "Language", "Card Number", "Card Name", "TCGdex Card ID",
             "Marketplace", f"Price ({currency})", "Listed Price", "Listed Currency", "Condition",
@@ -337,8 +341,8 @@ def write_csv(groups, ranked, currency, path, cheapest_only=False):
                 if cheapest_only:
                     offers = offers[:1]
                 for price, o in offers:
-                    w.writerow([set_entry["set_name"], c.set_id, c.language, c.local_id, c.name,
-                                c.card_id, o.marketplace, "" if price is None else f"{price:.2f}",
+                    w.writerow([set_entry["set_name"], set_entry["set_id"], c.language, c.local_id, c.name,
+                                "" if c.card_id.startswith(NO_ID) else c.card_id, o.marketplace, "" if price is None else f"{price:.2f}",
                                 str(o.price), o.currency, o.condition or "", o.grade or "",
                                 o.seller or "",
                                 "" if o.quantity is None else o.quantity, o.match, o.title, o.url])
@@ -472,6 +476,46 @@ def price_binder(plugins, make_ctx, currency, args):
     rows = write_csv(groups, ranked, currency, prices_out)
     failed = f" ({failures} set(s) failed)" if failures else ""
     print(f"Wrote {rows} binder price(s){failed} to {os.path.abspath(prices_out)}")
+    return rows
+
+
+def price_owned(plugins, make_ctx, currency, args):
+    """Price every print of every card owned (missing_cards.py's
+    distribution_cards.csv) with PulseAPI and Cardmarket's price guide into
+    owned_prices.csv (price_guide.csv's columns), for value_history.py. Sets
+    already read for the missing cards and the binder page cost no more
+    requests. A card TCGdex doesn't have is priced by PulseAPI only. Returns
+    the number of prices written, or None if nothing was priced."""
+    guides = [p for p in plugins if p.id in BINDER_GUIDES]
+    folder = os.path.dirname(os.path.abspath(args.missing_json))
+    cards_in = os.path.join(folder, distribution_page.CARDS_NAME)
+    if not guides or not os.path.isfile(cards_in):
+        return None
+    # A set with no TCGdex id goes by its name, as in read_distribution_sets.
+    groups = [(s, [replace(c, set_id=c.set_id or c.set_name, card_id=c.card_id or NO_ID + c.local_id)
+                   for c in cards]) for s, cards in load_missing(cards_in, args.sets)]
+    if not groups:
+        return None
+    print(f"Pricing every print of the {sum(len(cards) for _, cards in groups)} card(s) owned "
+          f"with {' and '.join(p.name for p in guides)}...")
+    found, failures = [], 0
+    for plugin in guides:
+        wanted = groups if plugin.id == "pulseapi" else [
+            (s, [c for c in cards if not c.card_id.startswith(NO_ID)]) for s, cards in groups]
+        ctx = make_ctx(plugin)
+        ctx.state["every_print"] = True
+        try:
+            got, failed = run_plugin(plugin, wanted, ctx)
+        finally:
+            del ctx.state["every_print"]
+        found += got
+        failures += failed
+    rates = exchange_rates({o.currency.upper() for _, o in found}, currency)
+    prices_out = os.path.join(os.path.dirname(os.path.abspath(args.guide_out)), OWNED_PRICES_NAME)
+    ensure_parent(prices_out)
+    rows = write_csv(groups, rank_offers(groups, found, rates, args.include_uncertain), currency, prices_out)
+    failed = f" ({failures} set(s) failed)" if failures else ""
+    print(f"Wrote {rows} owned price(s){failed} to {os.path.abspath(prices_out)}")
     return rows
 
 
@@ -978,6 +1022,7 @@ def main(argv=None):
     print(f"Wrote the price table to {os.path.abspath(html_out)}")
     price_spares(plugins, make_ctx, currency, args)
     price_binder(plugins, make_ctx, currency, args)
+    price_owned(plugins, make_ctx, currency, args)
     read_distribution_sets(plugins, make_ctx, args)
     refresh_overview(args)
 

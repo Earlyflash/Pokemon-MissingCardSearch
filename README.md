@@ -416,9 +416,10 @@ nobody has for sale.
 Each search overwrites the last one's prices, so `value_history.py` copies
 them, and how many of each card you own, into `value_history.db` in
 `~/PokemonData`. It's a SQLite database: one file, nothing to install or
-run. `nightly_search.sh` does this after every search. It keeps PulseAPI's
-market price for each print, Cardmarket's trend and cheapest prices, and the
-night's euro rate; the tables are described at the top of the script.
+run. `nightly_search.sh` does this after every search, which prices every
+print of every card you own into `owned_prices.csv` for it. It keeps
+PulseAPI's market price for each print, Cardmarket's trend and cheapest
+prices (reverse holos too), and the night's euro rate; the tables are described at the top of the script.
 RareCandy's purchase prices aren't kept, as they aren't what was paid.
 
 A night is filed under the date its prices were written, and recording it
