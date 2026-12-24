@@ -1,0 +1,296 @@
+{
+ "products": [
+  {
+   "id": 16200601633103,
+   "title": "Mega Starmie ex M3 111/080",
+   "handle": "mega-starmie-ex-m3-111",
+   "tags": [
+    "111/080",
+    "2026",
+    "Artist: takuyoa",
+    "M3",
+    "Mega Starmie ex",
+    "Mega Starmie ex M3 111/080",
+    "Near Mint",
+    "Nihil Zero",
+    "Pokemon - Japanese",
+    "Single"
+   ],
+   "body_html": "Mega Starmie ex from Nihil Zero, M3, card number 111/080 in NM condition.",
+   "options": [
+    {
+     "name": "Condition"
+    }
+   ],
+   "variants": [
+    {
+     "id": 58161667309903,
+     "title": "Near Mint",
+     "sku": "MEGA-STARMIE-EX-M3-111",
+     "price": "24",
+     "available": true,
+     "option1": "Near Mint"
+    }
+   ]
+  },
+  {
+   "id": 16454688899407,
+   "title": "Mega Dragonite ex 246/193 Mega Dream ex SAR NM",
+   "handle": "mega-dragonite-ex-m2a-246-5be6c431e23d42d3",
+   "tags": [
+    "246/193",
+    "Artist: DOM",
+    "M2A",
+    "Mega Dragonite ex",
+    "Mega Dragonite ex 246/193 Mega Dream ex SAR NM",
+    "Mega Dream ex",
+    "Near Mint",
+    "Pokemon - Japanese",
+    "Single",
+    "Special Art Rare"
+   ],
+   "body_html": "Mega Dragonite ex Special Art Rare from Mega Dream ex, M2A, card number 246/193 in NM condition.",
+   "options": [
+    {
+     "name": "Condition"
+    }
+   ],
+   "variants": [
+    {
+     "id": 59411297534287,
+     "title": "Near Mint",
+     "sku": "MEGA-DRAGONITE-EX-M2A-246-5BE6C431E23D42D3",
+     "price": "102",
+     "available": true,
+     "option1": "Near Mint"
+    }
+   ]
+  },
+  {
+   "id": 16146640994639,
+   "title": "Silvally Art Rare M5 093/081 - Abyss Eye",
+   "handle": "singles-june-11-3",
+   "tags": [
+    "093/081",
+    "2026",
+    "Art Rare",
+    "Artist: DOM",
+    "Colorless",
+    "Holofoil",
+    "M5",
+    "M5: Abyss Eye",
+    "Near Mint",
+    "Pokemon - Japanese",
+    "Silvally",
+    "Silvally Art Rare M5 093/081"
+   ],
+   "body_html": "Silvally Art Rare from M5: Abyss Eye, M5, card number 093/081 in NM condition.",
+   "options": [
+    {
+     "name": "Condition"
+    }
+   ],
+   "variants": [
+    {
+     "id": 57894110724431,
+     "title": "Near Mint",
+     "sku": "singles-june-11-003",
+     "price": "5",
+     "available": true,
+     "option1": "Near Mint"
+    }
+   ]
+  },
+  {
+   "id": 16200603337039,
+   "title": "Pikachu Promo SV-P 216/SV-P",
+   "handle": "pikachu-sv-p-216",
+   "tags": [
+    "2022",
+    "216/SV-P",
+    "Artist: kodama",
+    "Near Mint",
+    "Pikachu",
+    "Pikachu Promo SV-P 216/SV-P",
+    "Pokemon - Japanese",
+    "Promo",
+    "Scarlet & Violet Promos",
+    "Single",
+    "SV-P"
+   ],
+   "body_html": "Pikachu Promo from Scarlet & Violet Promos, SV-P, card number 216/SV-P in NM condition.",
+   "options": [
+    {
+     "name": "Condition"
+    }
+   ],
+   "variants": [
+    {
+     "id": 58161679958351,
+     "title": "Near Mint",
+     "sku": "PIKACHU-SV-P-216",
+     "price": "7",
+     "available": true,
+     "option1": "Near Mint"
+    }
+   ]
+  },
+  {
+   "id": 16338770264399,
+   "title": "Golduck 019/052 Holon Phantom",
+   "handle": "golduck-019",
+   "tags": [
+    "019/052",
+    "Artist: Midori Harada",
+    "Golduck",
+    "Golduck 019/052 Holon Phantom",
+    "Holon Phantom",
+    "Light Played",
+    "Near Mint",
+    "Pokemon - Japanese",
+    "Single",
+    "Uncommon"
+   ],
+   "body_html": "Golduck Uncommon from Holon Phantom, card number 019/052 available in LP and NM conditions.",
+   "options": [
+    {
+     "name": "Condition"
+    }
+   ],
+   "variants": [
+    {
+     "id": 58844096889167,
+     "title": "Light Played",
+     "sku": "GOLDUCK-019-LP",
+     "price": "12",
+     "available": true,
+     "option1": "Light Played"
+    },
+    {
+     "id": 58844096921935,
+     "title": "Near Mint",
+     "sku": "GOLDUCK-019-NM",
+     "price": "16",
+     "available": false,
+     "option1": "Near Mint"
+    }
+   ]
+  },
+  {
+   "id": 16314735558991,
+   "title": "Tauros Rare 053/075",
+   "handle": "tauros-053",
+   "tags": [
+    "053/075",
+    "Artist: Hajime Kusajima",
+    "Light Played",
+    "Miracle Crystal",
+    "Pokemon - Japanese",
+    "Rare",
+    "Single",
+    "Tauros",
+    "Tauros Rare 053/075"
+   ],
+   "body_html": "Tauros Rare from Miracle Crystal, card number 053/075 in LP condition.",
+   "options": [
+    {
+     "name": "Condition"
+    }
+   ],
+   "variants": [
+    {
+     "id": 58714690584911,
+     "title": "Light Played",
+     "sku": "TAUROS-053",
+     "price": "20",
+     "available": true,
+     "option1": "Light Played"
+    }
+   ]
+  },
+  {
+   "id": 16350991155535,
+   "title": "Wobbuffet 39 Crossing the Ruins... Rare (Old Back)",
+   "handle": "wobbuffet-39",
+   "tags": [
+    "39",
+    "Artist: Hironobu Yoshida",
+    "Crossing the Ruins...",
+    "Near Mint",
+    "Pokemon - Japanese",
+    "Rare (Old Back)",
+    "Single",
+    "Wobbuffet",
+    "Wobbuffet 39 Crossing the Ruins... Rare (Old Back)"
+   ],
+   "body_html": "Wobbuffet Rare (Old Back) from Crossing the Ruins..., card number 39 in NM condition.",
+   "options": [
+    {
+     "name": "Condition"
+    }
+   ],
+   "variants": [
+    {
+     "id": 58924297355599,
+     "title": "Near Mint",
+     "sku": "WOBBUFFET-39",
+     "price": "25",
+     "available": true,
+     "option1": "Near Mint"
+    }
+   ]
+  },
+  {
+   "id": 15826246992207,
+   "title": "Japanese Art Rare Cards - Oripa AR Block",
+   "handle": "japanese-pokemon-art-rare-oripa-block",
+   "tags": [
+    "AR card",
+    "art rare",
+    "CHR card",
+    "japanese pokemon",
+    "mega series",
+    "oripa",
+    "pokemon card block",
+    "pokemon cards",
+    "preorder",
+    "rare cards",
+    "scarlet and violet",
+    "sword and shield",
+    "trading cards"
+   ],
+   "body_html": "Japanese AR/CHR Art Rare Pokemon trading cards. Blocks contain unique cards (no duplicates) from the Sword & Shield, Sca",
+   "options": [
+    {
+     "name": "Quantity"
+    }
+   ],
+   "variants": [
+    {
+     "id": 56574996709711,
+     "title": "15 Cards",
+     "sku": "TRADING_BUNDLE_15",
+     "price": "41",
+     "available": false,
+     "option1": "15 Cards"
+    },
+    {
+     "id": 56574996742479,
+     "title": "30 Cards",
+     "sku": "TRADING_BUNDLE_30",
+     "price": "78",
+     "available": false,
+     "option1": "30 Cards"
+    },
+    {
+     "id": 56574996775247,
+     "title": "50 Cards",
+     "sku": "TRADING_BUNDLE_50",
+     "price": "125",
+     "available": true,
+     "option1": "50 Cards"
+    }
+   ]
+  }
+ ]
+}
