@@ -411,6 +411,20 @@ nobody has for sale.
 | `--env-file FILE` | File of `KEY=value` settings such as `PULSEAPI_KEY` (default `~/PokemonData/.env`). Variables already set in the environment win. |
 | `-v` | Print every request made. |
 
+### Price history
+
+Each search overwrites the last one's prices, so `value_history.py` copies
+them, and how many of each card you own, into `value_history.db` in
+`~/PokemonData`. It's a SQLite database: one file, nothing to install or
+run. `nightly_search.sh` does this after every search. It keeps PulseAPI's
+market price for each print, Cardmarket's trend and cheapest prices, and the
+night's euro rate; the tables are described at the top of the script.
+RareCandy's purchase prices aren't kept, as they aren't what was paid.
+
+A night is filed under the date its prices were written, and recording it
+again replaces it, so it's safe to run by hand. The database isn't uploaded
+with the pages. It can't be rebuilt from anything else, so back it up.
+
 ### Running it overnight
 
 Shops start answering "429 Too Many Requests" when they're read often, so

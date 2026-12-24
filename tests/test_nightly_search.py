@@ -25,7 +25,7 @@ Wrote 300 spare price(s) (2 set(s) failed) to /data/spare_prices.csv
 
 
 class TestNightlySearch(unittest.TestCase):
-    def run_night(self, output, status=0, old_log=""):
+    def run_night(self, output, status=0, old_log="", history_status=0):
         with tempfile.TemporaryDirectory() as tmp:
             repo, data = os.path.join(tmp, "repo"), os.path.join(tmp, "data")
             os.makedirs(repo)
@@ -36,8 +36,9 @@ class TestNightlySearch(unittest.TestCase):
                 with open(path, "w") as f:
                     f.write("#!/bin/sh\n")
                 os.chmod(path, 0o755)
-            with open(os.path.join(repo, "wants_list.py"), "w"):
-                pass
+            for name in ("wants_list.py", "value_history.py"):
+                with open(os.path.join(repo, name), "w") as f:
+                    f.write(f"import sys\nsys.exit({history_status if name.startswith('value') else 0})\n")
             with open(os.path.join(repo, "price_search.py"), "w") as f:
                 f.write(f"import sys\nprint({output!r})\nsys.exit({status})\n")
             log = os.path.join(data, "logs", "nightly_search.log")
@@ -68,6 +69,11 @@ class TestNightlySearch(unittest.TestCase):
         problems = self.run_night(GOOD, status=3)
         self.assertEqual(len(problems), 1)
         self.assertIn("price_search.py failed (exit 3)", problems[0])
+
+    def test_prices_not_saved_is_a_problem(self):
+        problems = self.run_night(GOOD, history_status=1)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("value_history.py failed (exit 1)", problems[0])
 
 
 if __name__ == "__main__":

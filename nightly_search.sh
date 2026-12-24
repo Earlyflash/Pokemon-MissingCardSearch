@@ -17,6 +17,8 @@
 # CLOUDFLARE_API_TOKEN in the environment or the data folder's .env, the
 # pages are uploaded to Cloudflare Pages by publish.sh twice: before the
 # search (fresh missing cards and spares, last night's prices) and after it.
+# After the search, value_history.py saves the prices and what you own to
+# value_history.db, to track the collection's value over time.
 # The log keeps its last LOG_LINES (default 20000) lines. Anything that fails,
 # including single shops' set searches, and a RareCandy login that needs
 # redoing, is noted in nightly_problems.txt and
@@ -80,6 +82,8 @@ fi
 # -u keeps its results and progress lines from being cut into each other.
 log_lines="$(wc -l < "$LOG")"
 python3 -u price_search.py --cache-ttl 0 >> "$LOG" 2>&1 || problem "price_search.py failed (exit $?)."
+# Keep tonight's prices and what's owned: the next run overwrites the CSVs.
+python3 value_history.py >> "$LOG" 2>&1 || problem "value_history.py failed (exit $?), so tonight's prices may not be in value_history.db."
 search_log() { tail -n "+$((log_lines + 1))" "$LOG"; }
 # A shop whose searches fail doesn't fail the whole run, so look for them in
 # its summary ("  japan2uk: 11 offer(s), 4 set(s) failed") and in the line
