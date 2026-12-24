@@ -25,6 +25,7 @@ from decimal import Decimal
 AGENT_PROFILE = "https://pokepaul.pages.dev/ucp-agent.json"
 PAGE_SIZE = 250   # the most search_catalog returns in one request
 MAX_PAGES = 20    # safety stop for one query
+MAX_RESULTS = 1000  # where Shopify ends any one search (NMD Collectables, 2026-12-24)
 # Answers that Shopify sometimes gives a good search, and that the same
 # search a few seconds later doesn't get: "422 Unprocessable Entity" (one set
 # in four shops on 2026-11-29) and "503 Service Unavailable" (Total Cards,
@@ -170,13 +171,25 @@ def as_storefront(product):
             "options": [{"name": n} for n in names], "variants": variants}
 
 
-def search_products(ctx, shop, queries):
+def search_products(ctx, shop, queries, **options):
     """Every in-stock product `shop` finds for any of `queries`, once each,
-    as as_storefront() records."""
+    as as_storefront() records. `options` (country, currency) go to
+    search_catalog."""
     out, seen = [], set()
     for query in queries:
-        for product in search_catalog(ctx, shop, query, keep_going=mentions(query)):
+        for product in search_catalog(ctx, shop, query, keep_going=mentions(query), **options):
             if product.get("id") not in seen:
                 seen.add(product.get("id"))
                 out.append(as_storefront(product))
     return out
+
+
+def whole_shop(ctx, shop, **options):
+    """Every in-stock product in a small shop, as as_storefront() records:
+    an empty search finds them all. Shopify stops any search at MAX_RESULTS,
+    so a shop with more in stock has to be searched set by set instead."""
+    products = search_products(ctx, shop, [""], **options)
+    if len(products) >= MAX_RESULTS:
+        ctx.log(f"the shop has {MAX_RESULTS} or more products in stock, so some weren't read; "
+                "search it set by set instead (see shopify_ucp.whole_shop)")
+    return products

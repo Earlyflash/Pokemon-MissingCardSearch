@@ -7,12 +7,13 @@ import os
 import sys
 import unittest
 from decimal import Decimal
-from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
 from marketplaces import nmdcollectables  # noqa: E402
 from marketplaces.base import MATCH_EXACT, MissingCard, SearchContext  # noqa: E402
+from shopify_fake import FakeCatalogSearch  # noqa: E402
 
 
 def load_fixture():
@@ -24,64 +25,54 @@ def card(set_id, set_name, local_id):
     return MissingCard(f"{set_id}-{local_id}", set_id, set_name, local_id, "", "Japanese", "ja")
 
 
-class FakeContext(SearchContext):
-    """Serves the fixture a `limit` at a time, like Shopify's page= paging."""
+class FakeContext(FakeCatalogSearch, SearchContext):
+    """Answers the shop's catalog search with the fixture's in-stock products."""
 
     def __init__(self, products=None):
         super().__init__(nmdcollectables.PLUGIN)
         self.products = load_fixture() if products is None else products
-        self.urls = []
-
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
-        self.urls.append(url)
-        query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
-        limit, page = int(query["limit"]), int(query["page"])
-        return {"products": self.products[(page - 1) * limit:page * limit]}
+        self.searches = []
 
 
 def search(*cards, ctx=None):
     return nmdcollectables.PLUGIN.search_set(list(cards), ctx or FakeContext())
 
 
-def product(title, product_type):
-    return {"title": title, "product_type": product_type}
+def product(title):
+    return {"title": title}
 
 
 class ParseTests(unittest.TestCase):
-    def test_number_and_set_from_product_type(self):
-        parsed = nmdcollectables.parse_product(product("Suicune - 026/080 - Rare - m2 - Inferno X", "Inferno X"))
+    def test_number_and_set_code(self):
+        parsed = nmdcollectables.parse_product(product("Suicune - 026/080 - Rare - m2 - Inferno X"))
         self.assertEqual(parsed, {"number": "26", "set_id": "m2"})
 
     def test_shop_spellings_of_set_names(self):
-        for title, product_type, set_id in [
-            ("Pecharunt ex - 219/187 - Special Art Rare - Terastal Fest EX", "Terastal Festival", "sv8a"),
-            ("Kamado - 082/067 - Secret Rare", "Battle Region", "s9a"),
-            ("Tandemaus - 064/078 - Common - sv1v - Violet ex", "Violet EX", "sv1v"),
-            ("Greedent - 314/190 - Baby Shiny - Shiny Treasure EX", "Shiny Treasure", "sv4a"),
-            ("Snorunt - 200/193 - Art Rare - Mega Dream EX", "Mega Dream", "m2a"),
-            ("Gengar ex - 131/103 - SAR - 30th Celebration - m6a", "30th Celebration", "m6a"),
+        for title, set_id in [
+            ("Pecharunt ex - 219/187 - Special Art Rare - Terastal Fest EX", "sv8a"),
+            ("Tandemaus - 064/078 - Common - sv1v - Violet ex", "sv1v"),
+            ("Greedent - 314/190 - Baby Shiny - Shiny Treasure EX", "sv4a"),
+            ("Snorunt - 200/193 - Art Rare - Mega Dream EX", "m2a"),
+            ("Gengar ex - 131/103 - SAR - 30th Celebration - m6a", "m6a"),
         ]:
-            self.assertEqual(nmdcollectables.parse_product(product(title, product_type))["set_id"], set_id, title)
+            self.assertEqual(nmdcollectables.parse_product(product(title))["set_id"], set_id, title)
 
     def test_sealed_and_bundles_have_no_card(self):
         self.assertIsNone(nmdcollectables.parse_product(
-            product("Storm Emeralda Booster Box [m6] Japanese Pokemon", "")))
+            product("Storm Emeralda Booster Box [m6] Japanese Pokemon")))
         self.assertIsNone(nmdcollectables.parse_product(
-            product("Mega Dream Complete Base Set - 193 Cards", "Bundle")))
+            product("Mega Dream Complete Base Set - 193 Cards")))
 
     def test_unknown_set_name_has_no_card(self):
-        self.assertIsNone(nmdcollectables.parse_product(product("Pikachu - 001/100 - Common", "Some New Set")))
+        self.assertIsNone(nmdcollectables.parse_product(product("Pikachu - 001/100 - Common - Some New Set")))
+        self.assertIsNone(nmdcollectables.parse_product(product("Kamado - 082/067 - Secret Rare")))
 
 
 class CatalogueTests(unittest.TestCase):
-    def test_reads_every_page_once_per_run(self):
+    def test_searches_for_the_sets_code_and_name(self):
         ctx = FakeContext()
-        with mock.patch.object(nmdcollectables, "PAGE_SIZE", 5):
-            search(card("M6", "ストームエメラルダ", "109"), ctx=ctx)
-            search(card("M2", "インフェルノX", "026"), ctx=ctx)
-        # 14 products at 5 a page: stops on the short third page.
-        self.assertEqual([u.rsplit("page=", 1)[1] for u in ctx.urls], ["1", "2", "3"])
-        self.assertEqual(len(ctx.state["products"]), 14)
+        search(card("M2", "Inferno X", "026"), ctx=ctx)
+        self.assertEqual([q for _, q in ctx.searches], ["M2", "Inferno X"])
 
 
 class MatchingTests(unittest.TestCase):

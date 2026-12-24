@@ -1,14 +1,17 @@
 """
 Japan Game & TCG Market (japan-game-tcg-market.myshopify.com), a Shopify
-shop in Osaka, Japan, with prices in USD; the core converts them. It ships
+shop in Osaka, Japan. Its own prices are in USD, but it has separate GBP
+prices for UK buyers, in whole pounds and often higher than the dollars
+convert to ("$2.58" is £3), so those are the ones read. It ships
 worldwide from Japan (the UK included), so its cards are imports, and
 shipping isn't counted here any more than for the UK shops.
 
-The shop's agents.md lists the public Shopify collection JSON as its
-read-only route for agents, and robots.txt allows it. The whole shop is
-only about 750 products (3 requests of 250), so the plugin reads the "all"
-collection once per run: that covers the singles, graded, promo and vintage
-collections in one pass, and consoles and sealed boxes never match.
+The whole shop is under 500 products in stock, so the plugin reads all of
+it once per run (2 requests) through Shopify's catalog search (see
+shopify_ucp.py): that covers the singles, graded, promo and vintage cards in
+one pass, and consoles and sealed boxes never match. It used to read the
+"all" collection's products.json, which Shopify answered with 429s every
+night from 2026-12-10, leaving a copy from when the shop was sold out.
 
 Every card title starts with the condition (or grade) in 【】 brackets, then
 the name and number, then the set, separated by "|" or "/":
@@ -30,16 +33,13 @@ listings in stock become offers.
 import re
 from decimal import Decimal
 
+from marketplaces import shopify_ucp
 from marketplaces.base import MATCH_EXACT, Marketplace, Offer
 from marketplaces.cardcargo import normalize_code
 from marketplaces.deckdhq import normalize_number, normalize_text
 
 SHOP = "https://japan-game-tcg-market.myshopify.com"
-COLLECTION = "all"
-COLLECTION_URL = SHOP + "/collections/{collection}/products.json?limit={limit}&page={page}"
 PRODUCT_PAGE = SHOP + "/products/{handle}?variant={variant}"
-PAGE_SIZE = 250  # Shopify's maximum
-MAX_PAGES = 40   # safety stop
 
 TITLE = re.compile(r"^\s*【(?P<tag>[^】]*)】\s*(?P<rest>.+?)\s*$")
 NUMBER = re.compile(r"(?<![\w/])(?P<number>\d{1,4})/(?P<total>\d{1,4}|[A-Za-z]{1,4}-P)(?![\w/])")
@@ -108,20 +108,11 @@ class JapanGameTCG(Marketplace):
     rate_group = "shopify"  # Shopify throttles one connection across all its shops
 
     def catalogue(self, ctx):
-        """Every product in the shop, with its parsed title, fetched once
-        per run."""
+        """Every in-stock product in the shop, with its parsed title, read
+        once per run, at the shop's prices for UK buyers."""
         if "products" not in ctx.state:
-            products, seen = [], set()
-            for page in range(1, MAX_PAGES + 1):
-                rows = ctx.fetch(COLLECTION_URL.format(collection=COLLECTION, limit=PAGE_SIZE, page=page),
-                                 as_json=True).get("products", [])
-                for row in rows:
-                    if row.get("id") not in seen:
-                        seen.add(row.get("id"))
-                        products.append(row)
-                if len(rows) < PAGE_SIZE:
-                    break
-            ctx.debug(f"{len(products)} products in the shop")
+            products = shopify_ucp.whole_shop(ctx, SHOP, country="GB", currency="GBP")
+            ctx.debug(f"{len(products)} in-stock products in the shop")
             ctx.state["products"] = [(p, parse_title(p.get("title"))) for p in products]
         return ctx.state["products"]
 
@@ -140,7 +131,7 @@ class JapanGameTCG(Marketplace):
                         card_id=card.card_id,
                         url=PRODUCT_PAGE.format(handle=product["handle"], variant=variant["id"]),
                         price=Decimal(str(variant["price"])),
-                        currency="USD",
+                        currency="GBP",
                         title=product.get("title", ""),
                         match=MATCH_EXACT,
                         condition=condition(parsed),

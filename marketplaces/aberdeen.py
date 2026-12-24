@@ -1,19 +1,28 @@
 """
 Aberdeen Collectables (aberdeencollectables.co.uk), a UK Shopify shop with
-prices in GBP. This plugin reads its raw singles and graded cards
-collections, which mix Japanese, English, Korean and Chinese cards.
+prices in GBP. Its raw singles and graded cards mix Japanese, English, Korean and Chinese cards.
 
-The shop's agents.md lists the public Shopify product JSON as a read-only
-route for agents, and robots.txt allows collections. Both collections are
-small (about 85 raw singles and 16 graded cards), so the plugin reads each
-once per run and matches missing cards locally.
+The shop has under 200 products in stock, so the plugin reads all of them
+once per run (one request) through Shopify's catalog search (see
+shopify_ucp.py) and matches missing cards locally. It used to read two
+collections' products.json, which Shopify answered with 429s every night
+from 2026-12-12.
 
-Every product says the same things three ways, not always consistently:
+Most products say the same things three ways, not always consistently:
 
     title: Pikachu ex #044/193 – MEGA Dream ex (Japanese)
     tags:  Set: MEGA Dream ex, Language: Japanese, Condition: Lightly Played,
            Finish: Holo (graded cards add Grader: PSA, Grade: 10)
     body:  Set: MEGA Dream ex (M2a) ... Card number: 044/193
+
+Newer graded listings put the set in the title, and only the grader and
+language in the tags:
+
+    title: Phione - Crimson Haze - 071/066 - Art Rare - ACE 10
+    body:  Set: Crimson Haze (Japanese) Card Number: 071/066 ... Grade: 10 GEM MINT
+
+A listing that gives no language never matches: most are vintage or Sword &
+Shield English commons.
 
 The handle, and sometimes the Set tag, are left over from another product
 the listing was copied from, so the handle is never read and the Set tag
@@ -35,6 +44,7 @@ import html
 import re
 from decimal import Decimal
 
+from marketplaces import shopify_ucp
 from marketplaces.base import MATCH_EXACT, MATCH_UNCERTAIN, Marketplace, Offer
 from marketplaces.cardcargo import normalize_code
 from marketplaces.deckdhq import normalize_number, normalize_text
@@ -42,11 +52,7 @@ from marketplaces.radams import name_agrees
 from marketplaces.totalcards import SET_IDS
 
 SHOP = "https://aberdeencollectables.co.uk"
-COLLECTIONS = ("raw-singles", "graded-cards-1")
-COLLECTION_URL = SHOP + "/collections/{collection}/products.json?limit={limit}&page={page}"
 PRODUCT_PAGE = SHOP + "/products/{handle}?variant={variant}"
-PAGE_SIZE = 250  # Shopify's maximum
-MAX_PAGES = 50   # safety stop
 
 # The Language tag -> TCGdex dataset code.
 LANGUAGES = {"japanese": "ja", "english": "en", "korean": "ko",
@@ -180,7 +186,17 @@ EN_SETS.update({normalize_text(name): set_id for name, set_id in {
 }.items() if normalize_text(name) not in EN_SETS})
 
 TITLE_NUMBER = re.compile(r"#\s*(?P<number>No\.\s*\d+|[^\s/]+)(?:/(?P<total>[^\s/]+))?")
-BODY_FIELD = re.compile(r"<li>\s*(?P<key>[^:<]+):\s*(?P<value>[^<]*)</li>")
+# A title's number without a "#": "071/066", "SV50/SV94".
+PLAIN_NUMBER = re.compile(r"(?<![\w/])[A-Za-z]*\d+/[A-Za-z0-9-]+")
+# The description is a list of fields, which the catalog search returns as
+# text with nothing between them: "Set: Crimson Haze (Japanese)Card Number: ...".
+BODY_KEYS = (r"(?:Set|Year|Language|Card number|Rarity|Card finish|Finish|Material|Condition|Grading company"
+             r"|Graded by|Grade|Certification number|Cert number|Product format|Promo):")
+BODY_FIELD = re.compile(rf"(?P<key>{BODY_KEYS})\s*(?P<value>.*?)\s*(?={BODY_KEYS}|$)", re.I)
+TAGS = re.compile(r"<[^>]+>")
+# What a set name's brackets hold besides a set code.
+NOT_A_CODE = re.compile(r"\s*\((?:Japanese|English|Korean|(?:Simplified |Traditional )?Chinese|Prerelease)\)\s*$", re.I)
+BARE_CODE = re.compile(r"^[A-Za-z]{1,3}\d+[A-Za-z]?$")
 SET_CODE = re.compile(r"^(?P<name>.*?)\s*\((?P<code>[^()]*)\)\s*$")
 NAME_PREFIX = re.compile(r"^(?:pokemon japanese\s+|.*\u2014\s*)", re.I)
 
@@ -216,13 +232,19 @@ def parse(product):
     for tag in product.get("tags", []):
         key, _, value = tag.partition(":")
         tags.setdefault(key.strip().lower(), value.strip())
-    body = {m.group("key").strip().lower(): html.unescape(m.group("value")).strip()
-            for m in BODY_FIELD.finditer(product.get("body_html") or "")}
+    text = " ".join(html.unescape(TAGS.sub(" ", product.get("body_html") or "")).split())
+    body = {}
+    for m in BODY_FIELD.finditer(text):
+        body.setdefault(m.group("key").rstrip(":").lower(), m.group("value"))
     lang = LANGUAGES.get((tags.get("language") or body.get("language") or "").lower())
 
     title = product.get("title", "")
-    card_name, _, rest = title.partition("#")
-    m = TITLE_NUMBER.match("#" + rest)
+    card_name, hash_, rest = title.partition("#")
+    if hash_:
+        m = TITLE_NUMBER.match("#" + rest)
+    else:
+        m = PLAIN_NUMBER.search(title)
+        card_name = (title[:m.start()] if m else title).split(" - ")[0]
     numbers, promos = set(), set()
     for raw in (m.group(0) if m else None, body.get("card number")):
         n, promo = number(raw)
@@ -233,9 +255,11 @@ def parse(product):
 
     # The Set tag is sometimes left over from another product the listing was
     # copied from, so it only counts when the body names no set.
-    set_line = body.get("set") or tags.get("set") or ""
+    set_line = NOT_A_CODE.sub("", body.get("set") or tags.get("set") or "")
     sm = SET_CODE.match(set_line)
     set_name, code = (sm.group("name"), sm.group("code")) if sm else (set_line, None)
+    if not code and BARE_CODE.match(set_name):  # "SV8a (Japanese)"
+        code = set_name
     by_code, by_name = set_ids(set_name, code, lang)
     names = {normalize_text(NAME_PREFIX.sub("", html.unescape(set_name)))} - {""}
     ids = {i for i in (by_code, by_name) if i} | promos
@@ -243,8 +267,8 @@ def parse(product):
     sets_disagree = bool(by_code and by_name and not by_name.startswith(by_code))
     conflict = len(numbers) > 1 or sets_disagree
     return {"lang": lang, "numbers": numbers, "set_ids": ids, "set_names": names,
-            "card_name": card_name.strip(), "conflict": conflict, "tags": tags,
-            "finish": body.get("card finish") or tags.get("finish") or "",
+            "card_name": card_name.strip(), "conflict": conflict,
+            "grade": grade(tags, body), "finish": body.get("card finish") or body.get("finish") or tags.get("finish") or "",
             "condition": body.get("condition") or tags.get("condition") or ""}
 
 
@@ -261,12 +285,14 @@ def match(parsed, card):
     return MATCH_EXACT
 
 
-def grade(tags):
-    """'PSA 10', 'GetGraded 9.5', ... from the Grader and Grade tags, else None."""
-    grader, level = tags.get("grader"), tags.get("grade")
+def grade(tags, body):
+    """'PSA 10', 'GetGraded 9.5', ... from the Grader and Grade tags or the
+    description ("Grade: 10 GEM MINT"), else None."""
+    grader = tags.get("grader") or body.get("graded by") or body.get("grading company")
+    level = re.search(r"\d+(?:\.\d+)?", tags.get("grade") or body.get("grade") or "")
     if not grader or not level:
         return None
-    return f"{grader.upper() if len(grader) <= 4 else grader} {level}"
+    return f"{grader.upper() if len(grader) <= 4 else grader} {level.group(0)}"
 
 
 class AberdeenCollectables(Marketplace):
@@ -277,20 +303,10 @@ class AberdeenCollectables(Marketplace):
     rate_group = "shopify"  # Shopify throttles one connection across all its shops
 
     def catalogue(self, ctx):
-        """Every product in the raw singles and graded collections, fetched once per run."""
+        """Every in-stock product in the shop, read once per run."""
         if "products" not in ctx.state:
-            products, seen = [], set()
-            for collection in COLLECTIONS:
-                for page in range(1, MAX_PAGES + 1):
-                    rows = ctx.fetch(COLLECTION_URL.format(collection=collection, limit=PAGE_SIZE, page=page),
-                                     as_json=True).get("products", [])
-                    for row in rows:
-                        if row.get("id") not in seen:
-                            seen.add(row.get("id"))
-                            products.append(row)
-                    if len(rows) < PAGE_SIZE:
-                        break
-            ctx.debug(f"{len(products)} products in the raw singles and graded collections")
+            products = shopify_ucp.whole_shop(ctx, SHOP)
+            ctx.debug(f"{len(products)} in-stock products in the shop")
             ctx.state["products"] = [(p, parse(p)) for p in products]
         return ctx.state["products"]
 
@@ -300,12 +316,11 @@ class AberdeenCollectables(Marketplace):
             hits = [(c, level) for c in cards for level in [match(parsed, c)] if level]
             if not hits:
                 continue
-            tags = parsed["tags"]
             title = product.get("title", "")
             finish = parsed["finish"]
             if finish and finish.lower() not in ("regular", "holo"):
                 title += f" ({finish})"
-            graded = grade(tags)
+            graded = parsed["grade"]
             for variant in product.get("variants", []):
                 if not variant.get("available") or variant.get("price") is None:
                     continue

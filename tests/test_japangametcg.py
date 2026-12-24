@@ -2,7 +2,6 @@
 captured from the shop's collection JSON on 2026-09-24, trimmed to the
 fields the plugin reads, so no network is needed. The whole shop was sold
 out that day, so the tests mark products in stock where they need to."""
-import copy
 import json
 import os
 import sys
@@ -11,8 +10,10 @@ from decimal import Decimal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
 from marketplaces import japangametcg  # noqa: E402
 from marketplaces.base import MATCH_EXACT, MissingCard, SearchContext  # noqa: E402
+from shopify_fake import FakeCatalogSearch  # noqa: E402
 
 
 def load_products(in_stock=True):
@@ -28,19 +29,13 @@ def card(set_id, local_id, set_name=""):
     return MissingCard(f"{set_id}-{local_id}", set_id, set_name, local_id, "", "Japanese", "ja")
 
 
-class FakeContext(SearchContext):
-    """Serves the fixture a `limit` at a time, like Shopify's page= paging."""
+class FakeContext(FakeCatalogSearch, SearchContext):
+    """Answers the shop's catalog search with the fixture's in-stock products."""
 
     def __init__(self, products=None):
         super().__init__(japangametcg.PLUGIN)
         self.products = load_products() if products is None else products
-        self.urls = []
-
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
-        self.urls.append(url)
-        query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
-        limit, page = int(query["limit"]), int(query["page"])
-        return {"products": self.products[(page - 1) * limit:page * limit]}
+        self.searches = []
 
 
 def search(*cards, ctx=None):
@@ -92,7 +87,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual({o.condition for o in offers}, {"NM", "LP"})
         o = offers[0]
         self.assertEqual((o.marketplace, o.card_id, o.currency, o.match),
-                         ("japangametcg", "M2a-246", "USD", MATCH_EXACT))
+                         ("japangametcg", "M2a-246", "GBP", MATCH_EXACT))
         self.assertIsInstance(o.price, Decimal)
         self.assertTrue(o.url.startswith(japangametcg.SHOP + "/products/"))
         self.assertIn("?variant=", o.url)
@@ -117,14 +112,11 @@ class SearchTests(unittest.TestCase):
     def test_sold_out_listings_are_skipped(self):
         self.assertEqual(search(card("M2a", "246"), ctx=FakeContext(load_products(in_stock=False))), [])
 
-    def test_catalogue_is_read_once_and_paged(self):
-        products = load_products()
-        many = [dict(copy.deepcopy(products[0]), id=i) for i in range(japangametcg.PAGE_SIZE)] + products
-        ctx = FakeContext(many)
+    def test_reads_the_whole_shop_once_per_run(self):
+        ctx = FakeContext()
         search(card("M2a", "246"), ctx=ctx)
         search(card("S12a", "183"), ctx=ctx)
-        self.assertEqual(len(ctx.urls), 2)
-        self.assertTrue(all("/collections/all/products.json" in u for u in ctx.urls))
+        self.assertEqual(ctx.searches, [(japangametcg.SHOP + "/api/ucp/mcp", "")])
 
 
 if __name__ == "__main__":

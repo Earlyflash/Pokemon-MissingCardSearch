@@ -7,12 +7,13 @@ import os
 import sys
 import unittest
 from decimal import Decimal
-from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
 from marketplaces import cardattic  # noqa: E402
-from marketplaces.base import MATCH_EXACT, MissingCard, SearchContext  # noqa: E402
+from marketplaces.base import MATCH_EXACT, MATCH_UNCERTAIN, MissingCard, SearchContext  # noqa: E402
+from shopify_fake import FakeCatalogSearch  # noqa: E402
 
 
 def load_fixture():
@@ -24,19 +25,13 @@ def card(set_id, set_name, local_id):
     return MissingCard(f"{set_id}-{local_id}", set_id, set_name, local_id, "", "Japanese", "ja")
 
 
-class FakeContext(SearchContext):
-    """Serves the fixture a `limit` at a time, like Shopify's page= paging."""
+class FakeContext(FakeCatalogSearch, SearchContext):
+    """Answers the shop's catalog search with the fixture's in-stock products."""
 
     def __init__(self, products=None):
         super().__init__(cardattic.PLUGIN)
         self.products = load_fixture() if products is None else products
-        self.urls = []
-
-    def fetch(self, url, headers=None, as_json=False, timeout=30):
-        self.urls.append(url)
-        query = dict(p.split("=") for p in url.split("?", 1)[1].split("&"))
-        limit, page = int(query["limit"]), int(query["page"])
-        return {"products": self.products[(page - 1) * limit:page * limit]}
+        self.searches = []
 
 
 def search(*cards, ctx=None):
@@ -46,11 +41,11 @@ def search(*cards, ctx=None):
 class ParseTests(unittest.TestCase):
     def test_number_then_coded_set(self):
         self.assertEqual(cardattic.parse_title("Steelix - 033/054 - XY11-Bb: Fever-Burst Fighter"),
-                         {"number": "33", "codes": ["xy11bb"], "sets": ["fever burst fighter"]})
+                         {"number": "33", "total": "54", "codes": ["xy11bb"], "sets": ["fever burst fighter"]})
 
     def test_set_then_number(self):
         self.assertEqual(cardattic.parse_title("Hop's Zacian ex - Battle Partners - 069/100"),
-                         {"number": "69", "codes": [], "sets": ["battle partners"]})
+                         {"number": "69", "total": "100", "codes": [], "sets": ["battle partners"]})
 
     def test_unrecognised_title(self):
         self.assertIsNone(cardattic.parse_title("Japanese Booster Pack Bundle"))
@@ -63,14 +58,11 @@ class ParseTests(unittest.TestCase):
 
 
 class CatalogueTests(unittest.TestCase):
-    def test_reads_every_page_once_per_run(self):
+    def test_reads_the_whole_shop_once_per_run(self):
         ctx = FakeContext()
-        with mock.patch.object(cardattic, "PAGE_SIZE", 4):
-            search(card("SV9", "Battle Partners", "069"), ctx=ctx)
-            search(card("M2a", "MEGA Dream ex", "232"), ctx=ctx)
-        # 9 products at 4 a page: stops on the short third page.
-        self.assertEqual([u.rsplit("page=", 1)[1] for u in ctx.urls], ["1", "2", "3"])
-        self.assertEqual(len(ctx.state["products"]), 9)
+        search(card("SV9", "Battle Partners", "069"), ctx=ctx)
+        search(card("M2a", "MEGA Dream ex", "232"), ctx=ctx)
+        self.assertEqual(ctx.searches, [(cardattic.SHOP + "/api/ucp/mcp", "")])
 
 
 class MatchingTests(unittest.TestCase):
@@ -105,6 +97,23 @@ class MatchingTests(unittest.TestCase):
 
     def test_sold_out_listing_is_skipped(self):
         self.assertEqual(search(card("M2", "インフェルノX", "029")), [])
+
+    def level(self, title, *args):
+        return cardattic.match_level(cardattic.parse_title(title), title, card(*args))
+
+    def test_set_name_shared_with_an_english_set_is_uncertain(self):
+        self.assertEqual(self.level("Kyurem ex - Black Bolt - 028/086", "SV11B", "", "028"), MATCH_UNCERTAIN)
+        for title in ("Kyurem ex (Japanese) - Black Bolt - 028/086", "Kyurem ex - 028/086 - SV11B: Black Bolt",
+                      "Kyurem ex - Black Bolt - 028/086 - JP - ACE 10"):
+            self.assertEqual(self.level(title, "SV11B", "", "028"), MATCH_EXACT, title)
+
+    def test_english_total_is_not_the_japanese_card(self):
+        self.assertIsNone(self.level("Melmetal VMAX - 048/078 - Pokemon GO", "S10b", "", "048"))
+        self.assertIsNotNone(self.level("Melmetal VMAX - 048/071 - Pokemon GO", "S10b", "", "048"))
+
+    def test_grade_at_the_end_of_the_title(self):
+        self.assertEqual(cardattic.grade("Mew - Vstar Universe - 183/172 - PSA 10"), "PSA 10")
+        self.assertIsNone(cardattic.grade("Rotom ex - 029/080 - Inferno X"))
 
 
 if __name__ == "__main__":

@@ -1,22 +1,24 @@
 """
 NMD Collectables (nmdcollectables.co.uk), a UK Shopify shop with prices in
-GBP. The whole shop is Japanese cards, so this plugin reads every product.
+GBP. The whole shop is Japanese cards.
 
-The shop's agents.md lists the public Shopify product JSON as its read-only
-route for agents. It serves 250 products a page and the shop is a few
-thousand products (about 11 requests), so the plugin reads it once per run
-and matches missing cards locally rather than searching card by card.
+Each set is two searches of the shop's in-stock listings, for its code and
+its name, through Shopify's catalog search (see shopify_ucp.py). The plugin
+used to read the whole shop's products.json (11 pages), which Shopify's 429s
+held up for 6-16 minutes a night. The shop has more in stock than one search
+returns, so it's searched set by set.
 
 Titles carry the card name, number over the set total, rarity and set name,
-sometimes with the set code, and the product type is the set's English name:
+usually with the set code, in no fixed order:
 
-    Suicune - 026/080 - Rare - m2 - Inferno X          type "Inferno X"
-    Timburr - 131/086 - Art Rare - Black Bolt          type "Black Bolt"
-    Litwick - 015/086 - Pokeball Reverse - Black Bolt  type "Black Bolt"
-    Kamado - 082/067 - Secret Rare                     type "Battle Region"
+    Suicune - 026/080 - Rare - m2 - Inferno X
+    Snorunt - 200/193 - AR - Mega Dream EX - m2a
+    Litwick - 015/086 - Pokeball Reverse - Black Bolt
+    Greedent - 314/190 - Baby Shiny - Shiny Treasure EX
 
-so the product type is mapped to a TCGdex set id (Total Cards' SET_IDS plus
-this shop's own spellings), and a card matches on that set id plus number.
+so a card's set is the title part that's a known TCGdex set id, else the one
+that's a set name Total Cards' SET_IDS (plus this shop's own spellings)
+knows, and a card matches on that set id plus number.
 Products with no number over a total (booster boxes, bundles, decks) never
 match. Poké Ball and Master Ball reverse holos are their own products with
 the same number as the plain print; they match too, and the offer's title
@@ -29,36 +31,49 @@ card, so condition is left unknown.
 import re
 from decimal import Decimal
 
+from marketplaces import shopify_ucp
 from marketplaces.base import MATCH_EXACT, Marketplace, Offer
 from marketplaces.cardcargo import normalize_code
 from marketplaces.deckdhq import normalize_number, normalize_text
 from marketplaces.totalcards import SET_IDS as TOTALCARDS_SET_IDS
 
 SHOP = "https://www.nmdcollectables.co.uk"
-PRODUCTS_URL = SHOP + "/products.json?limit={limit}&page={page}"
 PRODUCT_PAGE = SHOP + "/products/{handle}?variant={variant}"
-PAGE_SIZE = 250  # Shopify's maximum
-MAX_PAGES = 100  # safety stop
 
-# The shop's product type (English set name) -> TCGdex set id, where Total
+# The shop's English set name -> TCGdex set id, where Total
 # Cards' names differ.
 SET_IDS = dict(TOTALCARDS_SET_IDS)
 SET_IDS.update({normalize_text(name): set_id for name, set_id in {
-    "30th Celebration": "M6a", "Mega Dream": "M2a", "Shiny Treasure": "SV4a", "Terastal Festival": "SV8a", "Triple Beat": "SV1a",
+    "30th Celebration": "M6a", "Mega Dream": "M2a", "Mega Dream ex": "M2a", "Shiny Treasure": "SV4a", "Shiny Treasure ex": "SV4a",
+    "Terastal Festival": "SV8a", "Terastal Fest ex": "SV8a", "Triple Beat": "SV1a",
 }.items()})
+KNOWN_IDS = {normalize_code(set_id) for set_id in SET_IDS.values()}
 
 NUMBER = re.compile(r"(?<![\w/])(?P<number>\d+)/(?P<total>\d+)(?![\w/])")
 
 
+def title_set(title):
+    """The normalised TCGdex set id a title names (see normalize_code): by
+    its code if it has one, else by its set name; None if neither is known."""
+    parts = [p.strip() for p in title.split(" - ")[1:]]
+    for part in parts:
+        if normalize_code(part) in KNOWN_IDS:
+            return normalize_code(part)
+    for part in parts:
+        if normalize_text(part) in SET_IDS:
+            return normalize_code(SET_IDS[normalize_text(part)])
+    return None
+
+
 def parse_product(product):
     """{number, set_id} for a product, or None if its title has no card
-    number over a total or its type isn't a known set. `set_id` is
-    normalised (see normalize_code)."""
-    m = NUMBER.search(product.get("title") or "")
-    set_id = SET_IDS.get(normalize_text(product.get("product_type")))
+    number over a total or names no known set."""
+    title = product.get("title") or ""
+    m = NUMBER.search(title)
+    set_id = title_set(title)
     if not m or not set_id:
         return None
-    return {"number": normalize_number(m.group("number")), "set_id": normalize_code(set_id)}
+    return {"number": normalize_number(m.group("number")), "set_id": set_id}
 
 
 def matches(parsed, card):
@@ -74,25 +89,16 @@ class NMDCollectables(Marketplace):
     min_interval = 1.0
     rate_group = "shopify"  # Shopify throttles one connection across all its shops
 
-    def catalogue(self, ctx):
-        """Every product in the shop, fetched once per run."""
-        if "products" not in ctx.state:
-            products, seen = [], set()
-            for page in range(1, MAX_PAGES + 1):
-                rows = ctx.fetch(PRODUCTS_URL.format(limit=PAGE_SIZE, page=page), as_json=True).get("products", [])
-                for row in rows:
-                    if row.get("id") not in seen:
-                        seen.add(row.get("id"))
-                        products.append(row)
-                if len(rows) < PAGE_SIZE:
-                    break
-            ctx.debug(f"{len(products)} products in the shop")
-            ctx.state["products"] = [(p, parse_product(p)) for p in products]
-        return ctx.state["products"]
+    def catalogue(self, ctx, cards):
+        """(product, parsed) for every in-stock product the shop's catalog
+        search finds for this set's code and name."""
+        products = shopify_ucp.search_products(ctx, SHOP, shopify_ucp.set_queries(cards))
+        ctx.debug(f"{len(products)} in-stock product(s) found for {cards[0].set_id}")
+        return [(p, parse_product(p)) for p in products]
 
     def search_set(self, cards, ctx):
         offers = []
-        for product, parsed in self.catalogue(ctx):
+        for product, parsed in self.catalogue(ctx, cards):
             hits = [c for c in cards if matches(parsed, c)]
             if not hits:
                 continue
