@@ -133,7 +133,9 @@ def prune_arrived(path, checked_ids, missing_ids, arrived_path=None, today=None)
     An "either" line arrives with one of its card's reverse holos: each
     reverse holo that has turned up, and that no "energy" or "ball" line
     arriving now accounts for, takes one "either" line, so of three copies
-    on order, two arrive once both patterns are in.
+    on order, two arrive once both patterns are in. Lines already in the
+    arrived file have had theirs, so a later run doesn't count the same copy
+    again for the next line.
 
     The arrived file keeps each line's notes, so whatever adds lines can tell
     an order it has already added from a new one.
@@ -142,14 +144,18 @@ def prune_arrived(path, checked_ids, missing_ids, arrived_path=None, today=None)
     lines = _read_lines(path)
     turned_up = lambda key: key in checked_ids and key not in missing_ids  # noqa: E731
     keys = [(parse_line(line) or (None,))[0] for line in lines]
-    # Reverse holos in, less those taken by their own lines, for "either" lines.
+    arrived_path = arrived_path or default_arrived_path(path)
+    before = Counter((parse_line(line) or (None,))[0] for line in _read_lines(arrived_path))
+    # Reverse holos in, less those taken by their own lines and by lines that
+    # arrived before, for "either" lines.
     spare = Counter()
     for key in {k for k in keys if k and _split_either(k)[1]}:
         card_id = _split_either(key)[0]
         for finish in EITHER_PRINTS:
             k = card_key(card_id, finish)
-            if turned_up(k) and k not in keys:
+            if turned_up(k) and k not in keys and k not in before:
                 spare[card_id] += 1
+        spare[card_id] -= before[key]
     keep, arrived, names = [], [], 0
     for line, card_id in zip(lines, keys):
         parsed = parse_line(line)
@@ -166,7 +172,6 @@ def prune_arrived(path, checked_ids, missing_ids, arrived_path=None, today=None)
         keep.append(line)
     if not arrived:
         return [], names
-    arrived_path = arrived_path or default_arrived_path(path)
     date = (today or datetime.date.today()).isoformat()
     with open(arrived_path, "a", encoding="utf-8") as f:
         f.writelines(f"{line}{FIELD_SEP}arrived {date}\n" for line in arrived)

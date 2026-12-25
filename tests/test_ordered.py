@@ -93,6 +93,16 @@ class EitherTests(unittest.TestCase):
         self.assertEqual(self.prune(text, {"m2a-140 energy"}), (["M2a-140 ball | a"], "M2a-140 either | b\n"))
         self.assertEqual(self.prune(text, set()), (["M2a-140 ball | a", "M2a-140 either | b"], ""))
 
+    def test_a_later_run_does_not_count_the_same_copy_again(self):
+        checked = {"m2a-140 energy", "m2a-140 ball"}
+        for first in ("either", "energy"):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as d:
+                path = self.write(d, f"M2a-140 {first} | a\nM2a-140 either | b\n")
+                prune = lambda missing: ordered.prune_arrived(path, checked, missing)[0]  # noqa: E731
+                self.assertEqual(prune({"m2a-140 ball"}), [f"M2a-140 {first} | a"])
+                self.assertEqual(prune({"m2a-140 ball"}), [])
+                self.assertEqual(prune(set()), ["M2a-140 either | b"])
+
 
 class PruneArrivedTests(unittest.TestCase):
     def write(self, d, text):
