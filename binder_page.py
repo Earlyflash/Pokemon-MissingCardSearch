@@ -328,6 +328,9 @@ dialog#card .prices a:first-child { border-top: 0; }
 dialog#card .prices a:hover { background: var(--bg); }
 dialog#card .prices a span { color: var(--muted); }
 dialog#card .prices a b { font-variant-numeric: tabular-nums; }
+dialog#card .prices a.worn b { color: #d0342c; }
+dialog#card .prices a.worn b::before { content: attr(data-worn); margin-right: 6px; padding: 1px 6px;
+                                       border-radius: 4px; background: #d0342c; color: #fff; font-size: 12px; }
 dialog#card .prices .none { margin: 0; padding: 10px 14px; color: var(--muted); font-size: 14px; }
 dialog#card .full { margin-top: 6px; font-size: 14px; color: #1a7fd4; }
 dialog#card .step { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; }
@@ -841,6 +844,8 @@ SCRIPT = r"""
       row.innerHTML = '<span></span><b></b>';
       row.firstChild.textContent = label + (/last seen/.test(hover || '') ? ' (last seen)' : '');
       row.lastChild.textContent = CUR + price;
+      const worn = key === 'low' && / · (LP|MP|HP|DMG)( · |$)/.exec(hover || '');
+      if (worn) { row.className = 'worn'; row.lastChild.dataset.worn = worn[1]; }
       list.appendChild(row);
     }
     if (!list.childElementCount) {

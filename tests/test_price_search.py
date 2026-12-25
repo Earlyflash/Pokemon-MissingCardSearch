@@ -542,7 +542,10 @@ class HtmlTableTests(unittest.TestCase):
         self.assertEqual((eu_cls, eu_url, eu_text), ("price best", "https://shop.example/M2a-002",
                                                      "£1.28"))
         # Japan Shop's cheapest copy of two, with its condition and the other copy counted.
-        self.assertEqual((jp_cls, jp_text), ("price", "£1.50LP · +1"))
+        self.assertEqual((jp_cls, jp_text), ("price worn", "£1.50LP · +1"))
+        # Its cheapest copy is only LP, so it's flagged; near mint ones aren't.
+        self.assertEqual(self.html.count('<span class="worn">LP</span>'), 1)
+        self.assertNotIn('<span class="worn">NM', self.html)
         # No Euro Shop copy of #003: an empty cell.
         self.assertEqual(t.rows["#003"][0], ("price", None, ""))
 
@@ -648,7 +651,7 @@ class HtmlTableTests(unittest.TestCase):
                         "M2a-003 | 2026-10-01 | euro | 2 | Mega Venusaur ex\n")
             t = self.table({"jpshop": JapanShop(), "euroshop": EuroShop()}, ordered=ordered)
         (eu_cls, _, _), (jp_cls, _, _) = t.rows["#002"]
-        self.assertEqual((eu_cls, jp_cls), ("price best", "price ordered-from"))
+        self.assertEqual((eu_cls, jp_cls), ("price best", "price ordered-from worn"))
         # Euro Shop has no copy of #003 left, so its empty cell just says "ordered".
         self.assertEqual(t.rows["#003"][0], ("price ordered-from", None, "ordered"))
         self.assertEqual(t.rows["#003"][1][0], "price best")

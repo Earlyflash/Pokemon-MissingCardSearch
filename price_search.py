@@ -34,7 +34,7 @@ from dataclasses import replace
 from decimal import Decimal, ROUND_HALF_UP
 
 import marketplaces
-from marketplaces.base import (FINISH_NORMAL, MATCH_LEVELS, MATCH_UNCERTAIN, MissingCard, Offer,
+from marketplaces.base import (CONDITIONS, FINISH_NORMAL, MATCH_LEVELS, MATCH_UNCERTAIN, MissingCard, Offer,
                                SearchContext, finish_key)
 from card_prices import BINDER_PRICES_NAME, OWNED_PRICES_NAME, SPARE_PRICES_NAME, read_card_prices, refresh_html, save_reverse_pictures
 import site_nav
@@ -643,6 +643,11 @@ span.ordered { display: inline-block; margin-left: 4px; padding: 0 5px; border-r
 td.ordered-from a, td.ordered-from span.here { display: inline-block; padding: 0 5px;
                border: 2px solid var(--ordered-fg); border-radius: 999px; }
 td.ordered-from span.here { color: var(--ordered-fg); font-size: 10px; font-weight: 600; }
+/* A played copy (LP or worse): red, even where it's the cheapest or on an ordered row. */
+tr td.price.worn { background: color-mix(in srgb, var(--over) 16%, var(--bg)); box-shadow: inset 3px 0 var(--over); }
+td.price.worn a { color: var(--over); }
+span.worn { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--over);
+            color: var(--bg); font-size: 12px; font-weight: 700; }
 """
 
 
@@ -655,7 +660,9 @@ def _html_cell(offers, currency, guide=False, best=False, prefix="from ", market
     listing priced above `market` (the card's market price, if known) gets a
     ▲ and how far over it is beside its price, one below it a ▼ and how far
     under; the cell's colour doesn't change, so the cheapest-listing
-    highlight still shows. Kept short so the table stays narrow."""
+    highlight still shows. A copy in worse than near mint condition turns the
+    cell red instead, so it isn't bought by mistake. Kept short so the table
+    stays narrow."""
     esc = html.escape
     if not offers:
         here = '<span class="here">ordered</span>' if "ordered-from" in extra else ""
@@ -667,7 +674,9 @@ def _html_cell(offers, currency, guide=False, best=False, prefix="from ", market
         side = "over" if price > market else "under"
     more = len(offers) - 1
     notes = [o.grade, o.condition, more and f"+{more}"]
-    note = " · ".join(n for n in notes if n)
+    worn = o.condition in CONDITIONS[1:]
+    note = " · ".join(f'<span class="worn">{esc(n)}</span>' if worn and n == o.condition else esc(n)
+                      for n in notes if n)
     note_title = " · ".join(n for n in [o.grade and f"graded {o.grade}", o.condition,
                                         more and f"{more} more listing(s)"] if n)
     marker = ""
@@ -677,10 +686,11 @@ def _html_cell(offers, currency, guide=False, best=False, prefix="from ", market
         marker = (f' <span class="{side}" title="{pct}% ({esc(_money(abs(price - market), currency))}) '
                   f'{word} the {esc(_money(market, currency))} market price">{arrow}{pct}%</span>')
     classes = ("price" + (" guide" if guide else "") + (" best" if best else "")
-               + (f" {side}" if side else "") + (f" {extra}" if extra else ""))
+               + (f" {side}" if side else "") + (f" {extra}" if extra else "")
+               + (" worn" if worn else ""))
     return (f'<td class="{classes}"><a href="{esc(o.url)}" title="{esc(o.title)}" target="_blank" '
             f'rel="noopener">{prefix if guide else ""}{esc(shown)}</a>{marker}'
-            f'{f"<small title={chr(34)}{esc(note_title)}{chr(34)}>{esc(note)}</small>" if note else ""}</td>')
+            f'{f"<small title={chr(34)}{esc(note_title)}{chr(34)}>{note}</small>" if note else ""}</td>')
 
 
 def _set_number_key(set_entry):

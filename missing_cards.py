@@ -1371,6 +1371,10 @@ section.has-open .hint { display: none; }
 .px .none { display: none; }
 .px .old b { color: var(--muted); font-weight: 500; }
 .px .old b::after { content: "*"; }
+/* The cheapest listing is a played copy (LP or worse). */
+.px .worn b { color: var(--t0); }
+.px .worn i::after { content: attr(data-worn); margin-left: 4px; padding: 0 4px; border-radius: 4px;
+                     background: var(--t0); color: var(--panel); font-size: 10px; font-weight: 700; }
 .pics .card { flex-wrap: nowrap; }
 .pics .px { flex-basis: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 4px;
             margin: 5px 0 0; padding-top: 5px; border-top: 1px solid var(--line); }
@@ -1421,6 +1425,8 @@ HTML_SCRIPT = """
       }
       const i = document.createElement('i'), b = document.createElement('b');
       i.textContent = label; b.textContent = price ? cur + price : '–';
+      const worn = key === 'low' && / · (LP|MP|HP|DMG)( · |$)/.exec(hover || '');
+      if (worn) { a.className = 'worn'; i.dataset.worn = worn[1]; }
       a.append(i, b);
       row.append(a);
     }
