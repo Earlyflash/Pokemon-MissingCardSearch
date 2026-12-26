@@ -10,6 +10,8 @@
 # set NIGHTLY_NO_UPDATE=1 to skip that.
 # A card it adds in another language than Japanese or English (a Korean
 # copy bought by mistake, say) goes in nightly_problems.txt, so it's emailed.
+# So does a card it could only add by name, with no card id: until that's
+# filled in, the card is still searched for and could be bought twice.
 # Claude is stopped after ORDER_EMAIL_TIMEOUT (default 20m) so a hung run
 # can't hold up the search, and the log (logs/nightly_orders.log in the data
 # folder) keeps its last LOG_LINES (default 5000) lines.
@@ -62,6 +64,14 @@ LANGUAGES='Korean|Chinese|German|French|Italian|Spanish|Portuguese|Dutch|Polish|
 [ -f ordered.txt ] && grep -v '^#' ordered.txt | grep -vxFf "$BEFORE" | grep -iwE "$LANGUAGES" |
 while IFS= read -r line; do
     printf '%s nightly_orders: a card in another language (not Japanese or English) was ordered; cancel it if that was a slip: %s\n' \
+        "$(date '+%Y-%m-%d %H:%M')" "$line" >> "$PROBLEMS"
+done
+# A card saved with no card id could be bought again before it's noticed.
+UNNUMBERED="$(python3 "$REPO/ordered.py" unnumbered "$DATA_DIR/ordered.txt" 2>> "$LOG")" ||
+    problem "couldn't check ordered.txt for orders without a card number; see nightly_orders.log."
+[ -n "$UNNUMBERED" ] && printf '%s\n' "$UNNUMBERED" | grep -vxFf "$BEFORE" |
+while IFS= read -r line; do
+    printf '%s nightly_orders: an order was saved without a card number, so the card could be bought twice; put its card id at the start of its line in ordered.txt: %s\n' \
         "$(date '+%Y-%m-%d %H:%M')" "$line" >> "$PROBLEMS"
 done
 exit 0

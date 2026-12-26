@@ -1,4 +1,5 @@
-"""nightly_orders.sh's check for cards ordered in another language."""
+"""nightly_orders.sh's checks for cards ordered in another language or
+saved without a card id."""
 import os
 import shutil
 import subprocess
@@ -11,7 +12,7 @@ OLD = "M2a-224 | 2026-11-09 | Cardmarket | 1 | seller A | Mega Froslass ex - UR 
 
 
 class TestNightlyOrders(unittest.TestCase):
-    def run_night(self, before, added):
+    def run_night(self, before, added, with_modules=True):
         """Runs it with a stand-in claude that appends `added` to ordered.txt."""
         with tempfile.TemporaryDirectory() as tmp:
             repo, data = os.path.join(tmp, "repo"), os.path.join(tmp, "data")
@@ -19,6 +20,8 @@ class TestNightlyOrders(unittest.TestCase):
             os.makedirs(data)
             for name in ("nightly_orders.sh", "order_emails_prompt.txt", "ordered.py"):
                 shutil.copy(os.path.join(REPO, name), repo)
+            if with_modules:
+                shutil.copytree(os.path.join(REPO, "marketplaces"), os.path.join(repo, "marketplaces"))
             claude = os.path.join(tmp, "claude")
             with open(claude, "w") as f:
                 f.write(f"#!/bin/sh\ncat >> ordered.txt <<'END'\n{added}END\n")
@@ -49,6 +52,21 @@ class TestNightlyOrders(unittest.TestCase):
     def test_a_first_run_with_no_ordered_txt_still_checks(self):
         added = "M2-116 | 2026-12-20 | Cardmarket | 2 | seller J | Mega Charizard X ex - UR - Chinese - NM\n"
         self.assertEqual(len(self.run_night("", added)), 1)
+
+    def test_a_new_card_with_no_id_is_a_problem(self):
+        old = "Judge (set and number unknown) | 2026-11-26 | Deckd | DKD-1 | seller T | Judge\n"
+        added = ("Mew EX (set and number unknown) | 2026-12-21 | Deckd | DKD-2 | seller T | Mew EX\n"
+                 "# cancelled Psyduck (set and number unknown) | 2026-12-21 | Deckd | DKD-3 | seller T | Psyduck\n"
+                 "M2-113 | 2026-12-20 | Cardmarket | 3 | seller V | Mega Sharpedo ex - SAR - Japanese - NM\n")
+        problems = self.run_night(old, added)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("without a card number", problems[0])
+        self.assertIn("Mew EX", problems[0])
+
+    def test_the_card_number_check_failing_is_a_problem(self):
+        problems = self.run_night(OLD, "", with_modules=False)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("couldn't check", problems[0])
 
 
 if __name__ == "__main__":

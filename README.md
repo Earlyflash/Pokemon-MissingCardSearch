@@ -843,6 +843,31 @@ put until the first one arrives. Wants list name lines can't be tied to a
 card, so they're left for you to remove and counted in the output. Pass
 `--keep-ordered` to skip this.
 
+### Checking a basket before you pay
+
+The wants list is only rebuilt overnight, and nothing stops you adding a
+card that isn't on it. So before paying on Cardmarket, copy the cards from
+the basket (or an order's page) and paste them into:
+
+```bash
+python basket_check.py               # paste, then Ctrl-D on a line of its own
+python basket_check.py basket.txt    # or from a file
+```
+
+It says which cards you already own, already have on order (and from whom),
+have in the basket twice, or need. It reads lines such as `1x  N's Vanillish
+(xm2a 038)`, where the `x` is Cardmarket's code for a set's "Additionals"
+(reverse holos). For MEGA Dream ex it takes the pattern from the seller's
+note below ("Energy", "Love ball", "dragon"). If the note doesn't say and you
+only need one of the two, the card is listed under "Check before buying" with
+the version to look for: V.1 is Energy and V.2 the ball.
+
+It works offline from last night's `rarecandy_export.csv` and
+`distribution_cards.csv` and the current `ordered.txt`, so it doesn't know
+about cards scanned since, or bought since and not yet in `ordered.txt`.
+Cards with a set code it doesn't know (most English sets, where Cardmarket's
+codes aren't TCGdex's) are compared by name and number, and listed to check.
+
 ### Filling it in from order emails
 
 Claude can read order confirmations from your email and add their cards to
@@ -874,7 +899,11 @@ the two halves of a LEGEND card look the same. When the set is known and
 only one of the cards that fit is in `missing_prints.csv`, Claude uses that
 one and ends the line with "(id picked from missing list)" so you can check
 it. A card it still can't place goes in by name: fix those lines by hand,
-because only lines with a card id show as ordered on the pages.
+because only lines with a card id show as ordered on the pages, are left out
+of the price search and move to `ordered_arrived.txt` by themselves.
+`nightly_orders.sh` notes each new one in `nightly_problems.txt`, so the
+problem alert email tells you, and `python ordered.py unnumbered
+~/PokemonData/ordered.txt` lists them all.
 
 ### Filing the emails of orders that have arrived
 

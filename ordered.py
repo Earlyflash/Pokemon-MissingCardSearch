@@ -117,6 +117,14 @@ def read_ordered_shops(path):
     return shops
 
 
+def unnumbered_lines(path):
+    """The lines for cards still on order that have no card id, so nothing can
+    tell which card they are: it's still searched for and can be bought
+    twice, and the line never moves to the arrived file by itself."""
+    return [line.strip() for line in _read_lines(path)
+            if (parsed := parse_line(line)) and not parsed[0]]
+
+
 def default_arrived_path(ordered_path):
     return os.path.join(os.path.dirname(os.path.abspath(ordered_path)), ARRIVED_NAME)
 
@@ -258,7 +266,8 @@ def arrived_orders(ordered_path, arrived_path=None, filed_path=None):
 
 def _usage():
     sys.exit("Usage: python ordered.py sort ORDERED_FILE\n"
-             "       python ordered.py arrived-orders ORDERED_FILE")
+             "       python ordered.py arrived-orders ORDERED_FILE\n"
+             "       python ordered.py unnumbered ORDERED_FILE")
 
 
 if __name__ == "__main__":
@@ -273,5 +282,8 @@ if __name__ == "__main__":
             print(f"{shop}{FIELD_SEP}{number}")
             for line in lines:
                 print(f"    {line}")
+    elif sys.argv[1] == "unnumbered":
+        for line in unnumbered_lines(sys.argv[2]):
+            print(line)
     else:
         _usage()

@@ -39,6 +39,8 @@ if grep -q 'RareCandy login' "$PROBLEMS"; then
     SUBJECT="Pokemon nightly run: RareCandy login needed"
 elif grep -q 'a card in another language' "$PROBLEMS" && [ "$(grep -vc 'a card in another language' "$PROBLEMS")" -eq 0 ]; then
     SUBJECT="Pokemon nightly run: card ordered in another language"
+elif [ "$(grep -vc -e 'a card in another language' -e 'saved without a card number' "$PROBLEMS")" -eq 0 ]; then
+    SUBJECT="Pokemon nightly run: order saved without a card number"
 else
     SUBJECT="Pokemon nightly run: something failed"
 fi
